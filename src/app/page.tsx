@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useRole } from "@/components/RoleContext";
 import { ExplorerLink } from "@/components/ExplorerLink";
+import { DepositRentSection } from "@/components/DepositRentSection";
 import type { LeaseData } from "@/lib/types";
 
 export default function HomePage() {
@@ -20,6 +21,8 @@ export default function HomePage() {
   const { publicKey, signMessage } = useWallet();
 
   const [lease, setLease] = useState<LeaseData | null>(null);
+  const [escrowPublicKey, setEscrowPublicKey] = useState<string | null>(null);
+  const [tusdcMint, setTusdcMint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +40,8 @@ export default function HomePage() {
       const res = await fetch("/api/lease");
       const data = await res.json();
       setLease(data.lease || null);
+      setEscrowPublicKey(data.escrowPublicKey || null);
+      setTusdcMint(data.tusdcMint || null);
     } catch {
       setError("Kira verisi alınamadı.");
     } finally {
@@ -494,6 +499,15 @@ export default function HomePage() {
               )}
             </div>
           </section>
+
+          <DepositRentSection
+            lease={lease}
+            role={role}
+            escrowPublicKey={escrowPublicKey}
+            tusdcMint={tusdcMint}
+            onUpdated={setLease}
+            onError={setError}
+          />
         </>
       )}
     </div>
