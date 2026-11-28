@@ -15,6 +15,7 @@ import { useRole } from "@/components/RoleContext";
 import { ExplorerLink } from "@/components/ExplorerLink";
 import { DepositRentSection } from "@/components/DepositRentSection";
 import { PhotosReportSection } from "@/components/PhotosReportSection";
+import { SettlementSection } from "@/components/SettlementSection";
 import type { LeaseData } from "@/lib/types";
 
 export default function HomePage() {
@@ -512,6 +513,13 @@ export default function HomePage() {
 
           <PhotosReportSection
             lease={lease}
+            onUpdated={setLease}
+            onError={setError}
+          />
+
+          <SettlementSection
+            lease={lease}
+            role={role}
             onUpdated={setLease}
             onError={setError}
           />
