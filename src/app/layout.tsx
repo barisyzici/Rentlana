@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 import { WalletProvider } from "@/components/WalletProvider";
 import { RoleProvider } from "@/components/RoleContext";
 import { Navbar } from "@/components/Navbar";
-
-const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Kiracı Kalkanı | Solana Devnet Kira & Depozito Koruması",
@@ -20,7 +17,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" className="h-full antialiased">
-      <body className={`${inter.className} min-h-full bg-slate-50 text-slate-900`}>
+      <body className="min-h-full bg-slate-50 font-sans text-slate-900">
         <WalletProvider>
           <RoleProvider>
             <div className="flex min-h-screen flex-col">
