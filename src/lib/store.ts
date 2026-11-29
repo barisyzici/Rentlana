@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { LeaseData } from "./types";
+import type { LeaseCategory, LeaseData } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DATA_FILE = path.join(DATA_DIR, "lease.json");
@@ -34,40 +34,71 @@ export function clearLease(): void {
   }
 }
 
-export function createSeedLease(landlordWallet: string, tenantWallet: string): LeaseData {
+export function createSeedLease(
+  landlordWallet: string,
+  tenantWallet: string,
+  demoType: "konut" | "arac" = "konut"
+): LeaseData {
   const now = new Date().toISOString();
   const landlord = landlordWallet.trim();
   const tenant = tenantWallet.trim();
+  const isArac = demoType === "arac";
 
-  const sampleContract = `KONUT KİRA SÖZLEŞMESİ (DEMO)
+  const category: LeaseCategory = isArac ? "arac" : "konut";
+  const address = isArac
+    ? "34 RNT 2022 · 2022 Renault Clio"
+    : "Caferağa Mah. Moda Cad. No: 42 D: 5, Kadıköy / İstanbul";
+  const monthlyRent = isArac ? 500 : 1000;
+  const deposit = isArac ? 1000 : 2000;
+  const months = isArac ? 3 : 12;
+
+  const sampleContract = isArac
+    ? `ARAÇ KİRA SÖZLEŞMESİ (DEMO)
 
 1. TARAFLAR
-Kiraya Veren (Ev Sahibi): ${landlord}
-Kiracı: ${tenant}
+Kiraya Veren Cüzdanı: ${landlord}
+Kiracı Cüzdanı: ${tenant}
 
-2. KİRALANAN TAŞINMAZ
-Adres: Caferağa Mah. Moda Cad. No: 42 D: 5, Kadıköy / İstanbul
+2. KİRALANAN ARAÇ (Plaka / Model)
+Bilgi: ${address}
 
 3. KİRA SÜRESİ VE BEDELİ
-Süre: 12 Ay
-Aylık Kira Bedeli: 1000 tUSDC (Gerçek hayatta banka/PTT kanalıyla ödenir)
-Depozito (Güvence Bedeli): 2000 tUSDC (TBK m. 342 uyarınca 3 aylık kira sınırının altındadır)
+Süre: ${months} Gün
+Günlük Kira Bedeli: ${monthlyRent} tUSDC
+Depozito (Güvence Bedeli): ${deposit} tUSDC
+
+4. ÖZEL HÜKÜMLER
+- Araç teslim anındaki fotoğraflarla belgelenmiştir.
+- İade sırasında kaporta çizik/göçük, lastik, iç temizlik ve yakıt/km kontrol edilir.`
+    : `KONUT KİRA SÖZLEŞMESİ (DEMO)
+
+1. TARAFLAR
+Kiraya Veren (Ev Sahibi) Cüzdanı: ${landlord}
+Kiracı Cüzdanı: ${tenant}
+
+2. KİRALANAN TAŞINMAZ
+Adres: ${address}
+
+3. KİRA SÜRESİ VE BEDELİ
+Süre: ${months} Ay
+Aylık Kira Bedeli: ${monthlyRent} tUSDC (Gerçek hayatta banka/PTT kanalıyla ödenir)
+Depozito (Güvence Bedeli): ${deposit} tUSDC (TBK m. 342 uyarınca 3 aylık kira sınırının altındadır)
 
 4. ÖZEL HÜKÜMLER
 - Taşınmaz teslim anındaki fotoğraflarla belgelenmiştir.
-- Tahliye sonunda giriş/çıkış fotoğrafları karşılaştırılarak hasar tespiti yapılır.
-- Olağan kullanımdan kaynaklanan yıpranmalar kiracıya yüklenemez.`;
+- Tahliye sonunda giriş/çıkış fotoğrafları karşılaştırılarak hasar tespiti yapılır.`;
 
   const contractHash = sha256Hex(sampleContract);
 
   const seed: LeaseData = {
-    id: "lease-demo-1",
-    address: "Caferağa Mah. Moda Cad. No: 42 D: 5, Kadıköy / İstanbul",
+    id: `lease-demo-${demoType}`,
+    category,
+    address,
     landlordWallet: landlord,
     tenantWallet: tenant,
-    monthlyRent: 1000,
-    deposit: 2000,
-    months: 12,
+    monthlyRent,
+    deposit,
+    months,
     currentMonth: 1,
     createdAt: now,
     contractText: sampleContract,
@@ -84,8 +115,8 @@ Depozito (Güvence Bedeli): 2000 tUSDC (TBK m. 342 uyarınca 3 aylık kira sın�
       {
         id: crypto.randomUUID(),
         type: "LEASE_CREATED",
-        title: "Demo Kira Kaydı Oluşturuldu",
-        description: "Kadıköy / İstanbul adresi için 12 aylık örnek kira sözleşmesi yüklendi.",
+        title: isArac ? "Demo Araç Kirası Oluşturuldu" : "Demo Konut Kirası Oluşturuldu",
+        description: `${address} için ${months} ${isArac ? "günlük" : "aylık"} örnek kiralama yüklendi.`,
         timestamp: now,
       },
       {

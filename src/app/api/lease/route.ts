@@ -4,7 +4,9 @@ import { PublicKey } from "@solana/web3.js";
 import { clearLease, readLease, sha256Hex, writeLease } from "@/lib/store";
 import { getEscrowKeypair } from "@/lib/solana";
 import { generateContractDraft } from "@/lib/ai";
-import { LeaseData } from "@/lib/types";
+import type { LeaseCategory, LeaseData } from "@/lib/types";
+
+const VALID_CATEGORIES: LeaseCategory[] = ["konut", "arac", "gelinlik", "ekipman"];
 
 export async function GET() {
   const lease = readLease();
@@ -24,6 +26,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const rawCat = String(body.category || "konut") as LeaseCategory;
+    const category: LeaseCategory = VALID_CATEGORIES.includes(rawCat) ? rawCat : "konut";
     const address = String(body.address || "").trim();
     const landlordWallet = String(body.landlordWallet || "").trim();
     const tenantWallet = String(body.tenantWallet || "").trim();
@@ -50,6 +54,7 @@ export async function POST(req: NextRequest) {
 
     const now = new Date().toISOString();
     const draft = await generateContractDraft({
+      category,
       address,
       landlordWallet,
       tenantWallet,
@@ -61,6 +66,7 @@ export async function POST(req: NextRequest) {
 
     const lease: LeaseData = {
       id: `lease-${Date.now()}`,
+      category,
       address,
       landlordWallet,
       tenantWallet,
@@ -99,7 +105,10 @@ export async function POST(req: NextRequest) {
     };
 
     writeLease(lease);
-    return NextResponse.json({ lease, tbk342Warning: deposit > monthlyRent * 3 });
+    return NextResponse.json({
+      lease,
+      tbk342Warning: category === "konut" && deposit > monthlyRent * 3,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Kira oluşturulamadı." },

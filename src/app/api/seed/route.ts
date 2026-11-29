@@ -25,7 +25,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const lease = createSeedLease(landlordWallet, tenantWallet);
+    const demoType = body?.demoType === "arac" ? "arac" : "konut";
+    const lease = createSeedLease(landlordWallet, tenantWallet, demoType);
     return NextResponse.json({ lease });
   } catch {
     return NextResponse.json(

@@ -5,6 +5,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { CheckCircle2, FastForward, Loader2 } from "lucide-react";
 import { buildTusdcTransferTx } from "@/lib/client-spl";
+import { getCategoryMeta } from "@/lib/category";
 import { ExplorerLink } from "./ExplorerLink";
 import type { LeaseData, Role } from "@/lib/types";
 
@@ -141,6 +142,8 @@ export function RentStepContent({
   const currentMonthPaid = lease.rentPayments.some(
     (p) => p.month === lease.currentMonth
   );
+  const cat = lease.category || "konut";
+  const meta = getCategoryMeta(cat);
 
   const reportError = (msg: string | null) => {
     setLocalError(msg);
@@ -224,11 +227,16 @@ export function RentStepContent({
 
   return (
     <div className="space-y-3 text-xs">
+      {cat === "konut" && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+          Gerçek hayatta konut kira bedeli banka/PTT üzerinden ödenmelidir.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
         <span className="text-slate-600">
-          Aktif Dönem: <strong className="text-indigo-900">{lease.currentMonth} / {lease.months}. Ay</strong>
+          Aktif Dönem: <strong className="text-indigo-900">{lease.currentMonth} / {lease.months}. {meta.unitCap}</strong>
         </span>
-        <span className="font-semibold text-indigo-900">{lease.monthlyRent} tUSDC / ay</span>
+        <span className="font-semibold text-indigo-900">{lease.monthlyRent} tUSDC / {meta.unit}</span>
       </div>
 
       <div>
@@ -258,7 +266,7 @@ export function RentStepContent({
               {busy === "rent"
                 ? "İşleniyor..."
                 : currentMonthPaid
-                ? `${lease.currentMonth}. Ay Ödendi`
+                ? `${lease.currentMonth}. ${meta.unitCap} Ödendi`
                 : `Kirayı öde (${lease.monthlyRent} tUSDC)`}
             </span>
           </button>
@@ -277,7 +285,7 @@ export function RentStepContent({
           ) : (
             <FastForward className="h-3.5 w-3.5" />
           )}
-          <span>Sonraki aya geç (demo)</span>
+          <span>{cat === "konut" ? "Sonraki aya geç (demo)" : "Sonraki güne geç (demo)"}</span>
         </button>
       </div>
 
@@ -296,7 +304,7 @@ export function RentStepContent({
             >
               <div>
                 <span className="font-semibold text-indigo-900">
-                  {p.month}. Ay ({p.amount} tUSDC)
+                  {p.month}. {meta.unitCap} ({p.amount} tUSDC)
                 </span>
                 {p.bankReceiptNo && (
                   <span className="ml-2 text-slate-500">Dekont: {p.bankReceiptNo}</span>

@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
     );
 
     const report = await generateDamageReport({
+      category: lease.category || "konut",
       moveInPhotos: lease.moveInPhotos,
       moveOutPhotos,
       deposit: lease.deposit,

@@ -107,7 +107,7 @@ export function Navbar() {
         <div className="border-t border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
             <p className="truncate">
-              Prototip. Gerçek hayatta kira bedeli banka/PTT üzerinden ödenmelidir; bu uygulama kanıt ve otomasyon katmanıdır, hukuki tavsiye değildir.
+              Prototip. Bu uygulama kanıt ve otomasyon katmanıdır, hukuki tavsiye değildir.
             </p>
             <button
               type="button"

@@ -10,6 +10,7 @@ export async function POST() {
   }
 
   const draft = await generateContractDraft({
+    category: lease.category || "konut",
     address: lease.address,
     landlordWallet: lease.landlordWallet,
     tenantWallet: lease.tenantWallet,

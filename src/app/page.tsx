@@ -26,14 +26,21 @@ import { Toast } from "@/components/Toast";
 import { DepositStepContent, RentStepContent } from "@/components/DepositRentSection";
 import { MoveInPhotosContent, MoveOutReportContent } from "@/components/PhotosReportSection";
 import { SettlementStepContent } from "@/components/SettlementSection";
-import type { LeaseData } from "@/lib/types";
+import { getCategoryMeta } from "@/lib/category";
+import type { LeaseCategory, LeaseData } from "@/lib/types";
 
-const CATEGORIES = [
-  { id: "Konut", label: "Konut", desc: "Ev ve daire kiralamaları", icon: Building2, active: true },
-  { id: "Araç", label: "Araç", desc: "Bireysel araç paylaşımı", icon: Car, active: false },
-  { id: "Gelinlik & Kıyafet", label: "Gelinlik & Kıyafet", desc: "Özel gün kiralama", icon: Shirt, active: false },
-  { id: "Ekipman", label: "Ekipman", desc: "Kamera, ses ve aletler", icon: Wrench, active: false },
-] as const;
+const CATEGORIES: Array<{
+  id: LeaseCategory;
+  label: string;
+  desc: string;
+  icon: typeof Building2;
+  active: boolean;
+}> = [
+  { id: "konut", label: "Konut", desc: "Ev ve daire kiralamaları", icon: Building2, active: true },
+  { id: "arac", label: "Araç", desc: "Bireysel araç paylaşımı", icon: Car, active: false },
+  { id: "gelinlik", label: "Gelinlik & Kıyafet", desc: "Özel gün kiralama", icon: Shirt, active: false },
+  { id: "ekipman", label: "Ekipman", desc: "Kamera, ses ve aletler", icon: Wrench, active: false },
+];
 
 export default function HomePage() {
   const { role } = useRole();
@@ -47,7 +54,7 @@ export default function HomePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const [category, setCategory] = useState<string>("Konut");
+  const [category, setCategory] = useState<LeaseCategory>("konut");
   const [address, setAddress] = useState("Caferağa Mah. Moda Cad. No: 42 D: 5, Kadıköy / İstanbul");
   const [landlordWallet, setLandlordWallet] = useState("");
   const [tenantWallet, setTenantWallet] = useState("");
@@ -90,7 +97,12 @@ export default function HomePage() {
     else setTenantWallet(publicKey.toBase58());
   };
 
-  const handleSeed = async () => {
+  const handleCategoryChange = (nextCat: LeaseCategory) => {
+    setCategory(nextCat);
+    setAddress(getCategoryMeta(nextCat).itemPlaceholder);
+  };
+
+  const handleSeed = async (demoType: "konut" | "arac") => {
     setToast(null);
     if (!publicKey) {
       showError("Demo başlatmak için önce Phantom cüzdanınızı bağlayın (kiracı olarak kullanılacak).");
@@ -99,7 +111,7 @@ export default function HomePage() {
     const tenantAddr = publicKey.toBase58();
     const landlordInput =
       landlordWallet.trim() ||
-      window.prompt("Ev sahibi için geçerli bir Solana cüzdan adresi girin:")?.trim() ||
+      window.prompt("Ev sahibi / kiraya veren için geçerli bir Solana cüzdan adresi girin:")?.trim() ||
       "";
 
     try {
@@ -110,17 +122,17 @@ export default function HomePage() {
       return;
     }
 
-    setBusy("seed");
+    setBusy(`seed-${demoType}`);
     try {
       const res = await fetch("/api/seed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ landlordWallet: landlordInput, tenantWallet: tenantAddr }),
+        body: JSON.stringify({ landlordWallet: landlordInput, tenantWallet: tenantAddr, demoType }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Demo verisi yüklenemedi.");
       setLease(data.lease);
-      showSuccess("Demo kira sözleşmesi yüklendi.");
+      showSuccess(demoType === "arac" ? "Araç demosu (Renault Clio, 3 gün) yüklendi." : "Konut demosu yüklendi.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Demo verisi yüklenemedi.");
     } finally {
@@ -152,7 +164,8 @@ export default function HomePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          address: category === "Konut" ? address : `[${category}] ${address}`,
+          category,
+          address: address.trim(),
           landlordWallet: landlordWallet.trim(),
           tenantWallet: tenantWallet.trim(),
           monthlyRent: Number(monthlyRent),
@@ -220,7 +233,9 @@ export default function HomePage() {
     }
   };
 
-  const tbkExceeded = Number(deposit) > Number(monthlyRent) * 3;
+  const formMeta = getCategoryMeta(category);
+  const leaseMeta = getCategoryMeta(lease?.category);
+  const tbkExceeded = category === "konut" && Number(deposit) > Number(monthlyRent) * 3;
 
   // Determine active step for stepper highlight
   const activeStep: number = !lease
@@ -288,16 +303,29 @@ export default function HomePage() {
             )}
             <button
               type="button"
-              onClick={handleSeed}
+              onClick={() => handleSeed("konut")}
               disabled={busy !== null}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-900 transition hover:bg-slate-50 disabled:opacity-50"
             >
-              {busy === "seed" ? (
+              {busy === "seed-konut" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Sparkles className="h-4 w-4 text-teal-500" />
               )}
-              <span>Demo&apos;yu dene</span>
+              <span>Konut Demosu</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSeed("arac")}
+              disabled={busy !== null}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-900 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              {busy === "seed-arac" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Car className="h-4 w-4 text-teal-500" />
+              )}
+              <span>Araç Demosu (Clio, 3 gün)</span>
             </button>
           </div>
         </div>
@@ -311,7 +339,7 @@ export default function HomePage() {
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setCategory(cat.id)}
+                onClick={() => handleCategoryChange(cat.id)}
                 className={`flex flex-col items-start rounded-2xl border p-3.5 text-left transition ${
                   selected
                     ? "border-teal-500 bg-teal-50/40 ring-1 ring-teal-500/20"
@@ -346,25 +374,42 @@ export default function HomePage() {
           ref={formRef}
           className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
         >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold tracking-tight text-indigo-900">
-                Kira Sözleşmesi Oluştur ({category})
+                Kira Sözleşmesi Oluştur ({formMeta.label})
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
                 Bilgileri doldurun; AI sizin için Türkçe sözleşme taslağı hazırlasın.
               </p>
+            </div>
+            <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleCategoryChange(c.id)}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    category === c.id
+                      ? "bg-white text-indigo-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
             </div>
           </div>
 
           <form onSubmit={handleCreateLease} className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-indigo-900">
-                Taşınmaz / Ürün Bilgisi & Adresi
+                {formMeta.itemLabel}
               </label>
               <input
                 type="text"
                 required
+                placeholder={formMeta.itemPlaceholder}
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
@@ -419,7 +464,7 @@ export default function HomePage() {
 
             <div>
               <label className="block text-xs font-semibold text-indigo-900">
-                Aylık Kira (tUSDC)
+                {formMeta.rentLabel}
               </label>
               <input
                 type="number"
@@ -447,7 +492,7 @@ export default function HomePage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-indigo-900">
-                  Süre (Ay)
+                  {formMeta.durationLabel}
                 </label>
                 <input
                   type="number"
@@ -489,7 +534,7 @@ export default function HomePage() {
           <StepCard
             stepNumber={1}
             title="Sözleşme"
-            description={`${lease.address} · ${lease.months} ay · ${lease.monthlyRent} tUSDC/ay`}
+            description={`${leaseMeta.label} · ${lease.address} · ${lease.months} ${leaseMeta.unit} · ${lease.monthlyRent} tUSDC/${leaseMeta.unit}`}
             status={lease.contractText ? "completed" : "pending"}
             isActive={activeStep === 1}
           >
@@ -621,7 +666,7 @@ export default function HomePage() {
           <StepCard
             stepNumber={4}
             title="Kira"
-            description={`${lease.currentMonth} / ${lease.months}. Ay · ${lease.rentPayments.length} ödeme kaydedildi`}
+            description={`${lease.currentMonth} / ${lease.months}. ${leaseMeta.unitCap} · ${lease.rentPayments.length} ödeme kaydedildi`}
             status={lease.rentPayments.length > 0 ? "completed" : "pending"}
             badgeLabel={lease.rentPayments.length > 0 ? `${lease.rentPayments.length} Ödeme` : "Bekliyor"}
             isActive={activeStep === 4}

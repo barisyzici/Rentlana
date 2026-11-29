@@ -1,4 +1,5 @@
 export type Role = "landlord" | "tenant";
+export type LeaseCategory = "konut" | "arac" | "gelinlik" | "ekipman";
 
 export interface TimelineEvent {
   id: string;
@@ -62,6 +63,7 @@ export interface ArbitratorVote {
 
 export interface LeaseData {
   id: string;
+  category?: LeaseCategory;
   address: string;
   landlordWallet: string;
   tenantWallet: string;
