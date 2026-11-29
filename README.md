@@ -4,7 +4,7 @@
 
 > Prototype on Solana **devnet**. Escrow is a **custodial demo** (see "What is real vs. mocked").
 
-- Link(https://rentlana.vercel.app/)] 
+- Link(https://rentlana.vercel.app/) 
 
 ## Problem
 
