@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Geçersiz hakem oyu." }, { status: 400 });
     }
 
-    const lease = readLease();
+    const lease = await readLease();
     if (!lease || !lease.damageReport) {
       return NextResponse.json({ error: "Hasar raporu bulunamadı." }, { status: 404 });
     }
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       onChainError = res.onChainError;
     }
 
-    writeLease(lease);
+    await writeLease(lease);
     return NextResponse.json({ lease, onChainError });
   } catch (err) {
     return NextResponse.json(

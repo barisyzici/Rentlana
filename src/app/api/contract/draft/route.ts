@@ -4,7 +4,7 @@ import { readLease, sha256Hex, writeLease } from "@/lib/store";
 import { generateContractDraft } from "@/lib/ai";
 
 export async function POST() {
-  const lease = readLease();
+  const lease = await readLease();
   if (!lease) {
     return NextResponse.json({ error: "Aktif kira kaydı bulunamadı." }, { status: 404 });
   }
@@ -34,6 +34,6 @@ export async function POST() {
     hash: lease.contractHash,
   });
 
-  writeLease(lease);
+  await writeLease(lease);
   return NextResponse.json({ lease });
 }

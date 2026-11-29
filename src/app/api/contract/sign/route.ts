@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Cüzdan imzası gerekli." }, { status: 400 });
     }
 
-    const lease = readLease();
+    const lease = await readLease();
     if (!lease || !lease.contractHash) {
       return NextResponse.json({ error: "Sözleşme taslağı bulunamadı." }, { status: 404 });
     }
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    writeLease(lease);
+    await writeLease(lease);
     return NextResponse.json({ lease, sealError });
   } catch (err) {
     return NextResponse.json(

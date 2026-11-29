@@ -9,7 +9,7 @@ import type { LeaseCategory, LeaseData } from "@/lib/types";
 const VALID_CATEGORIES: LeaseCategory[] = ["konut", "arac", "gelinlik", "ekipman"];
 
 export async function GET() {
-  const lease = readLease();
+  const lease = await readLease();
   let escrowPublicKey: string | null = null;
   try {
     escrowPublicKey = getEscrowKeypair().publicKey.toBase58();
@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
       ],
     };
 
-    writeLease(lease);
+    await writeLease(lease);
     return NextResponse.json({
       lease,
       tbk342Warning: category === "konut" && deposit > monthlyRent * 3,
@@ -118,6 +118,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE() {
-  clearLease();
+  await clearLease();
   return NextResponse.json({ ok: true });
 }

@@ -4,7 +4,7 @@ import { finalizeSettlement } from "@/lib/settlement";
 
 export async function POST() {
   try {
-    const lease = readLease();
+    const lease = await readLease();
     if (!lease || !lease.damageReport) {
       return NextResponse.json(
         { error: "Aktif kira veya hasar raporu bulunamadı." },
@@ -30,7 +30,7 @@ export async function POST() {
       tenantRefund,
       reason
     );
-    writeLease(lease);
+    await writeLease(lease);
 
     return NextResponse.json({ lease, onChainError: res.onChainError });
   } catch (err) {

@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     }
 
     const demoType = body?.demoType === "arac" ? "arac" : "konut";
-    const lease = createSeedLease(landlordWallet, tenantWallet, demoType);
+    const lease = await createSeedLease(landlordWallet, tenantWallet, demoType);
     return NextResponse.json({ lease });
   } catch {
     return NextResponse.json(

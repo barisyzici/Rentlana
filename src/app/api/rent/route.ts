@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const lease = readLease();
+    const lease = await readLease();
     if (!lease) {
       return NextResponse.json({ error: "Aktif kira kaydı bulunamadı." }, { status: 404 });
     }
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       actor: lease.tenantWallet,
     });
 
-    writeLease(lease);
+    await writeLease(lease);
     return NextResponse.json({ lease });
   } catch (err) {
     return NextResponse.json(

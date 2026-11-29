@@ -34,7 +34,7 @@ In Türkiye, deposit refunds are a common source of disputes between tenants and
 | Escrow | **Custodial demo**: a server-held keypair, not an on-chain program |
 | Arbitration | **Simulated** (3 demo arbitrators) |
 | AI contract and damage report | Real LLM call; **falls back to a mock response** if the API fails |
-| Data storage | Local JSON file (`data/lease.json`) |
+| Data storage | Local JSON file (`data/lease.json`) in development; private Vercel Blob in production |
 | Rent payment | Demo only. Under Turkish law, residential rent must be paid via bank/PTT; Rentlana is an evidence and automation layer, not legal advice |
 
 There is **no custom on-chain program** in this repo yet.
@@ -50,7 +50,7 @@ flowchart LR
   T[Tenant wallet] --> W[Next.js app]
   L[Landlord wallet] --> W
   W --> AI[LLM API: contract + damage report]
-  W --> S[Server: JSON store + escrow keypair]
+  W --> S[Server: local JSON / private Vercel Blob + escrow keypair]
   W -->|Memo hash seals| SOL[(Solana devnet)]
   S -->|tUSDC split| SOL
 ```
@@ -71,6 +71,12 @@ npm run dev
 ```
 
 Phantom must be set to **Devnet**. Use two browser profiles for landlord and tenant.
+
+## Deploy to Vercel
+
+Lease data is stored in a private Vercel Blob in production; the deployment filesystem is not writable or persistent. In the Vercel project, create a **private** Blob store and connect it to the project. Make sure `BLOB_READ_WRITE_TOKEN` or the project's Vercel OIDC credentials are available to the production environment, then redeploy. Local development continues to use `data/lease.json` unless Blob credentials are configured.
+
+The existing local `data/lease.json` is not automatically copied to Blob; create a new lease after deploying or migrate it separately.
 
 ## Links
 
