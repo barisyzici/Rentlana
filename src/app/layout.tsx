@@ -5,9 +5,9 @@ import { RoleProvider } from "@/components/RoleContext";
 import { Navbar } from "@/components/Navbar";
 
 export const metadata: Metadata = {
-  title: "Rentlana | Her kiralamada güven.",
+  title: "Rentlana — Her kiralamada güven.",
   description:
-    "Solana Devnet üzerinde kira sözleşmesi mühürleme, demo escrow depozito ve AI destekli hasar tahkimi.",
+    "Sözleşme, emanet depozito, teslim fotoğrafları ve AI hasar raporu; hepsi Solana üzerinde şeffaf ve doğrulanabilir.",
 };
 
 export default function RootLayout({

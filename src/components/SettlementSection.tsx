@@ -1,7 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
-import { CheckCircle2, Gavel, Loader2, XCircle } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { PublicKey } from "@solana/web3.js";
+import { getAccount, getAssociatedTokenAddress } from "@solana/spl-token";
+import { useConnection } from "@solana/wallet-adapter-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileCheck2,
+  Gavel,
+  Loader2,
+  RefreshCw,
+  XCircle,
+} from "lucide-react";
 import { ExplorerLink } from "./ExplorerLink";
 import type { LeaseData, Role } from "@/lib/types";
 
@@ -11,20 +23,70 @@ const ARBITRATORS = [
   { id: "hakem-3", label: "Hakem 3 (Topluluk Temsilcisi)" },
 ];
 
+const TUSDC_DECIMALS = 6;
+
+function fmtAmount(n?: number): string {
+  if (n === undefined) return "—";
+  return n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
+}
+
 export function SettlementStepContent({
   lease,
   role,
+  tusdcMint,
   onUpdated,
   onError,
   onSuccess,
 }: {
   lease: LeaseData;
   role: Role;
+  tusdcMint?: string | null;
   onUpdated: (lease: LeaseData) => void;
   onError: (msg: string | null) => void;
   onSuccess?: (msg: string) => void;
 }) {
+  const { connection } = useConnection();
   const [busy, setBusy] = useState<string | null>(null);
+  const [balances, setBalances] = useState<{
+    landlord?: number;
+    tenant?: number;
+    loading: boolean;
+  }>({ loading: false });
+
+  const {
+    landlordChoice,
+    tenantChoice,
+    arbitratorVotes,
+    settled,
+    settlementError,
+  } = lease.settlement;
+
+  const fetchLiveBalances = useCallback(async () => {
+    if (!tusdcMint) return;
+    setBalances((b) => ({ ...b, loading: true }));
+    const readOne = async (ownerAddr: string): Promise<number> => {
+      try {
+        const mint = new PublicKey(tusdcMint);
+        const owner = new PublicKey(ownerAddr);
+        const ata = await getAssociatedTokenAddress(mint, owner);
+        const acc = await getAccount(connection, ata);
+        return Number(acc.amount) / 10 ** TUSDC_DECIMALS;
+      } catch {
+        return 0;
+      }
+    };
+    const [landlordBal, tenantBal] = await Promise.all([
+      readOne(lease.landlordWallet),
+      readOne(lease.tenantWallet),
+    ]);
+    setBalances({ landlord: landlordBal, tenant: tenantBal, loading: false });
+  }, [connection, lease.landlordWallet, lease.tenantWallet, tusdcMint]);
+
+  useEffect(() => {
+    if (settled || settlementError) {
+      fetchLiveBalances();
+    }
+  }, [settled, settlementError, fetchLiveBalances]);
 
   if (!lease.damageReport) {
     return (
@@ -34,16 +96,13 @@ export function SettlementStepContent({
     );
   }
 
-  const { landlordChoice, tenantChoice, arbitratorVotes, settled } = lease.settlement;
   const hasRejection = landlordChoice === "reject" || tenantChoice === "reject";
   const myChoice = role === "landlord" ? landlordChoice : tenantChoice;
 
-  const previewLandlord = settled
-    ? lease.settlement.landlordPayout || 0
-    : lease.damageReport.cappedDeductionAmount;
-  const previewTenant = settled
-    ? lease.settlement.tenantRefund || 0
-    : Math.max(0, lease.deposit - previewLandlord);
+  const previewLandlord =
+    lease.settlement.landlordPayout ?? lease.damageReport.cappedDeductionAmount;
+  const previewTenant =
+    lease.settlement.tenantRefund ?? Math.max(0, lease.deposit - previewLandlord);
   const landlordPct =
     lease.deposit > 0 ? Math.round((previewLandlord / lease.deposit) * 100) : 0;
   const tenantPct = 100 - landlordPct;
@@ -62,9 +121,13 @@ export function SettlementStepContent({
       if (!res.ok) throw new Error(data.error);
       onUpdated(data.lease);
       if (data.onChainError) {
-        onError(`Uzlaşma kaydedildi ancak zincir işleminde uyarı: ${data.onChainError}`);
+        onError(`Dağıtım başarısız: ${data.onChainError}`);
       } else {
-        onSuccess?.(choice === "accept" ? "Rapor onaylandı." : "Rapor reddedildi, hakem oylaması açıldı.");
+        onSuccess?.(
+          choice === "accept"
+            ? "Rapor onaylandı."
+            : "Rapor reddedildi, hakem oylaması açıldı."
+        );
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : "Yanıt gönderilemedi.");
@@ -91,7 +154,7 @@ export function SettlementStepContent({
       if (!res.ok) throw new Error(data.error);
       onUpdated(data.lease);
       if (data.onChainError) {
-        onError(`Hakem kararı uygulandı ancak zincir işleminde uyarı: ${data.onChainError}`);
+        onError(`Dağıtım başarısız: ${data.onChainError}`);
       } else {
         onSuccess?.("Hakem oyu kaydedildi.");
       }
@@ -102,23 +165,48 @@ export function SettlementStepContent({
     }
   };
 
+  const retrySettlement = async () => {
+    if (busy !== null || settled) return;
+    onError(null);
+    setBusy("retry");
+    try {
+      const res = await fetch("/api/settlement/retry", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      onUpdated(data.lease);
+      if (data.onChainError) {
+        onError(`Dağıtım tekrar başarısız: ${data.onChainError}`);
+      } else {
+        onSuccess?.("Depozito dağıtımı tamamlandı.");
+      }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Dağıtım tekrar denenemedi.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const showResultCard = settled || Boolean(settlementError);
+
   return (
     <div className="space-y-4 text-xs">
-      {/* Horizontal Split Visualization */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-        <div className="flex items-center justify-between font-medium">
-          <span className="text-indigo-900">Ev Sahibi: {previewLandlord} tUSDC</span>
-          <span className="text-teal-700">Kiracı İadesi: {previewTenant} tUSDC</span>
+      {/* Horizontal Split Preview */}
+      {!showResultCard && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+          <div className="flex items-center justify-between font-medium">
+            <span className="text-indigo-900">Ev Sahibi: {previewLandlord} tUSDC</span>
+            <span className="text-teal-700">Kiracı İadesi: {previewTenant} tUSDC</span>
+          </div>
+          <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
+            {landlordPct > 0 && (
+              <div className="bg-indigo-900 transition-all" style={{ width: `${landlordPct}%` }} />
+            )}
+            {tenantPct > 0 && (
+              <div className="bg-teal-500 transition-all" style={{ width: `${tenantPct}%` }} />
+            )}
+          </div>
         </div>
-        <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
-          {landlordPct > 0 && (
-            <div className="bg-indigo-900 transition-all" style={{ width: `${landlordPct}%` }} />
-          )}
-          {tenantPct > 0 && (
-            <div className="bg-teal-500 transition-all" style={{ width: `${tenantPct}%` }} />
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-2.5">
@@ -147,7 +235,7 @@ export function SettlementStepContent({
         </div>
       </div>
 
-      {!settled && !hasRejection && (
+      {!showResultCard && !hasRejection && (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -178,7 +266,7 @@ export function SettlementStepContent({
         </div>
       )}
 
-      {hasRejection && !settled && (
+      {hasRejection && !showResultCard && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
           <div className="flex items-center gap-2 font-semibold text-amber-900">
             <Gavel className="h-4 w-4" />
@@ -224,31 +312,140 @@ export function SettlementStepContent({
         </div>
       )}
 
-      {settled && (
-        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950">
-          <div className="flex items-center gap-2 font-semibold text-teal-800">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>Depozito Dağıtımı Tamamlandı</span>
+      {/* Prominent Depozito Sonucu Card */}
+      {showResultCard && (
+        <div
+          className={`rounded-2xl border p-5 shadow-sm ${
+            settled
+              ? "border-teal-200 bg-teal-50/60"
+              : "border-rose-200 bg-rose-50/60"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {settled ? (
+                <CheckCircle2 className="h-5 w-5 text-teal-600" />
+              ) : (
+                <AlertTriangle className="h-5 w-5 text-rose-600" />
+              )}
+              <h3
+                className={`text-sm font-semibold tracking-tight ${
+                  settled ? "text-teal-800" : "text-rose-800"
+                }`}
+              >
+                {settled ? "Depozito dağıtıldı ✓" : "Dağıtım başarısız"}
+              </h3>
+            </div>
+
+            {!settled && (
+              <button
+                type="button"
+                onClick={retrySettlement}
+                disabled={busy !== null || settled}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-800 disabled:opacity-50"
+              >
+                {busy === "retry" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                <span>{busy === "retry" ? "Deneniyor..." : "Tekrar dene"}</span>
+              </button>
+            )}
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-3">
-            {lease.settlement.landlordPayoutTx && (
-              <ExplorerLink
-                signature={lease.settlement.landlordPayoutTx}
-                label="Ev Sahibi Ödemesi"
-              />
-            )}
-            {lease.settlement.tenantRefundTx && (
-              <ExplorerLink
-                signature={lease.settlement.tenantRefundTx}
-                label="Kiracı İadesi"
-              />
-            )}
-            {lease.settlement.settlementTx && (
-              <ExplorerLink
-                signature={lease.settlement.settlementTx}
-                label="Uzlaşma Mührü"
-              />
-            )}
+
+          {!settled && settlementError && (
+            <p className="mt-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs text-rose-700">
+              {settlementError}
+            </p>
+          )}
+
+          {/* Split Breakdown + Bar */}
+          <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3.5">
+            <div className="grid gap-2 text-xs sm:grid-cols-3">
+              <div>
+                <span className="text-slate-500">Toplam Depozito</span>
+                <p className="font-semibold text-indigo-900">{lease.deposit} tUSDC</p>
+              </div>
+              <div>
+                <span className="text-slate-500">Ev Sahibi (Hasar Kesintisi)</span>
+                <p className="font-semibold text-indigo-900">{previewLandlord} tUSDC</p>
+              </div>
+              <div>
+                <span className="text-slate-500">Kiracı İadesi</span>
+                <p className="font-semibold text-teal-700">{previewTenant} tUSDC</p>
+              </div>
+            </div>
+            <div className="mt-3 flex h-3 w-full overflow-hidden rounded-full bg-slate-200">
+              {landlordPct > 0 && (
+                <div className="bg-indigo-900 transition-all" style={{ width: `${landlordPct}%` }} />
+              )}
+              {tenantPct > 0 && (
+                <div className="bg-teal-500 transition-all" style={{ width: `${tenantPct}%` }} />
+              )}
+            </div>
+          </div>
+
+          {/* Güncel Bakiye (RPC) */}
+          <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-indigo-900">Güncel bakiye (Devnet RPC)</span>
+              <button
+                type="button"
+                onClick={fetchLiveBalances}
+                disabled={balances.loading}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:underline disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${balances.loading ? "animate-spin" : ""}`} />
+                <span>Yenile</span>
+              </button>
+            </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg bg-slate-50 px-3 py-2">
+                <span className="text-[11px] text-slate-500">Kiracı tUSDC</span>
+                <p className="font-mono text-xs font-semibold text-indigo-900">
+                  {fmtAmount(lease.settlement.tenantPreBalance)} → {fmtAmount(balances.tenant)} tUSDC
+                </p>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2">
+                <span className="text-[11px] text-slate-500">Ev Sahibi tUSDC</span>
+                <p className="font-mono text-xs font-semibold text-indigo-900">
+                  {fmtAmount(lease.settlement.landlordPreBalance)} → {fmtAmount(balances.landlord)} tUSDC
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Explorer Links & Kanıt Dosyasına Git */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {lease.settlement.landlordPayoutTx && (
+                <ExplorerLink
+                  signature={lease.settlement.landlordPayoutTx}
+                  label="Ev Sahibi Tx"
+                />
+              )}
+              {lease.settlement.tenantRefundTx && (
+                <ExplorerLink
+                  signature={lease.settlement.tenantRefundTx}
+                  label="Kiracı İade Tx"
+                />
+              )}
+              {lease.settlement.settlementTx && (
+                <ExplorerLink
+                  signature={lease.settlement.settlementTx}
+                  label="Uzlaşma Mührü"
+                />
+              )}
+            </div>
+
+            <Link
+              href="/kanit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-800"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              <span>Kanıt dosyasına git</span>
+            </Link>
           </div>
         </div>
       )}

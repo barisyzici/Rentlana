@@ -96,6 +96,12 @@ export interface LeaseData {
     tenantChoice?: "accept" | "reject";
     arbitratorVotes: ArbitratorVote[];
     settled: boolean;
+    settlementError?: string;
+    pendingLandlordPayout?: number;
+    pendingTenantRefund?: number;
+    pendingReason?: string;
+    landlordPreBalance?: number;
+    tenantPreBalance?: number;
     landlordPayout?: number;
     tenantRefund?: number;
     settlementHash?: string;

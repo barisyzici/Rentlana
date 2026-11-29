@@ -39,7 +39,7 @@ export default function KanitPage() {
           Kira akışı sayfasından yeni bir kiralama başlatın veya Demo&apos;yu dene butonunu kullanın.
         </p>
         <Link
-          href="/"
+          href="/kiralama"
           className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-800"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -62,7 +62,7 @@ export default function KanitPage() {
             </h1>
           </div>
           <Link
-            href="/"
+            href="/kiralama"
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-indigo-900 transition hover:bg-slate-50"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
