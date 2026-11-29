@@ -36,20 +36,20 @@ export function StepCard({
       {/* Vertical Stepper Rail */}
       <div className="flex flex-col items-center">
         <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition ${
+          className={`flex h-7 w-7 shrink-0 items-center justify-center border text-xs font-semibold transition ${
             isDone
-              ? "bg-teal-500 text-white"
+              ? "border-[#0F5132] bg-[#0F5132] text-white"
               : isActive
-              ? "bg-teal-500 text-white ring-4 ring-teal-100"
-              : "border border-slate-300 bg-white text-slate-500"
+              ? "border-[#14181F] bg-[#14181F] text-white"
+              : "border-[#E4DFD3] bg-[#F6F3EC] text-[#14181F]/40"
           }`}
         >
-          {isDone ? <Check className="h-4 w-4" /> : stepNumber}
+          {isDone ? <Check className="h-3.5 w-3.5" /> : stepNumber}
         </div>
         {!isLast && (
           <div
-            className={`mt-1 w-0.5 flex-1 ${
-              isDone ? "bg-teal-400" : "bg-slate-200"
+            className={`mt-1 w-px flex-1 ${
+              isDone ? "bg-[#0F5132]/40" : "bg-[#E4DFD3]"
             }`}
           />
         )}
@@ -57,10 +57,12 @@ export function StepCard({
 
       {/* Step Card */}
       <div
-        className={`mb-5 flex-1 rounded-2xl border bg-white shadow-sm transition-all ${
+        className={`mb-5 flex-1 border bg-white transition-all ${
           isActive
-            ? "border-teal-500 ring-1 ring-teal-500/20"
-            : "border-slate-200"
+            ? "border-[#14181F]"
+            : isDone
+            ? "border-[#E4DFD3]"
+            : "border-[#E4DFD3]"
         }`}
       >
         <button
@@ -70,14 +72,14 @@ export function StepCard({
         >
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold tracking-tight text-indigo-900">
+              <h3 className="text-sm font-semibold tracking-tight text-[#14181F]">
                 {title}
               </h3>
               <StatusBadge kind={status} label={badgeLabel} />
             </div>
-            <p className="mt-0.5 text-xs text-slate-600">{description}</p>
+            <p className="mt-0.5 text-xs text-[#14181F]/50">{description}</p>
           </div>
-          <span className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <span className="shrink-0 rounded p-1 text-[#14181F]/30 hover:text-[#14181F]">
             {open ? (
               <ChevronUp className="h-4 w-4" />
             ) : (
@@ -87,7 +89,7 @@ export function StepCard({
         </button>
 
         {open && (
-          <div className="border-t border-slate-100 px-5 pb-5 pt-4">
+          <div className="border-t border-[#E4DFD3] px-5 pb-5 pt-4">
             {children}
           </div>
         )}

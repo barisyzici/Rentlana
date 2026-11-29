@@ -13,23 +13,23 @@ export function StatusBadge({
 }) {
   if (kind === "sealed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-900 ring-1 ring-inset ring-indigo-200">
-        <Lock className="h-3 w-3" />
+      <span className="inline-flex items-center gap-1 border border-[#14181F] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#14181F]">
+        <Lock className="h-2.5 w-2.5" />
         <span>{label || "Zincirde mühürlü"}</span>
       </span>
     );
   }
   if (kind === "completed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 ring-1 ring-inset ring-teal-200">
-        <Check className="h-3 w-3" />
+      <span className="inline-flex items-center gap-1 border border-[#0F5132] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0F5132]">
+        <Check className="h-2.5 w-2.5" />
         <span>{label || "Tamamlandı"}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">
-      <Clock className="h-3 w-3" />
+    <span className="inline-flex items-center gap-1 border border-[#E4DFD3] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#14181F]/50">
+      <Clock className="h-2.5 w-2.5" />
       <span>{label || "Bekliyor"}</span>
     </span>
   );

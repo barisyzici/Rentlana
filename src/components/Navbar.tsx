@@ -19,43 +19,41 @@ export function Navbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-[#E4DFD3] bg-[#F6F3EC]">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex items-center gap-6">
           <Link
             href="/"
-            className="flex items-center gap-2 font-semibold tracking-tight text-indigo-900"
+            className="flex items-center gap-2 tracking-tight text-[#14181F]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-900 text-white shadow-sm">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-4 w-4 text-teal-400"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </span>
-            <span className="text-lg">Rentlana</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5 text-[#0F5132]"
+              aria-hidden="true"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span className="font-serif text-xl font-normal">Rentlana</span>
+            <span className="font-mono rounded border border-[#E4DFD3] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-[#14181F]/50">
               Devnet
             </span>
           </Link>
 
           {isLanding ? (
-            <nav className="hidden items-center gap-5 text-sm font-medium text-slate-600 sm:flex">
-              <a href="#nasil-calisir" className="transition hover:text-indigo-900">
+            <nav className="hidden items-center gap-5 text-sm text-[#14181F]/60 sm:flex">
+              <a href="#nasil-calisir" className="transition hover:text-[#14181F]">
                 Nasıl çalışır
               </a>
-              <a href="#altyapi" className="transition hover:text-indigo-900">
+              <a href="#altyapi" className="transition hover:text-[#14181F]">
                 Altyapı
               </a>
-              <a href="#ortaklar" className="transition hover:text-indigo-900">
+              <a href="#ortaklar" className="transition hover:text-[#14181F]">
                 Ortaklar
               </a>
             </nav>
@@ -63,10 +61,10 @@ export function Navbar() {
             <nav className="flex items-center gap-1 text-sm">
               <Link
                 href="/kiralama"
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition ${
+                className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm transition ${
                   pathname === "/kiralama"
-                    ? "bg-indigo-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-indigo-900"
+                    ? "bg-[#14181F] text-white"
+                    : "text-[#14181F]/60 hover:text-[#14181F]"
                 }`}
               >
                 <Home className="h-3.5 w-3.5" />
@@ -74,10 +72,10 @@ export function Navbar() {
               </Link>
               <Link
                 href="/kanit"
-                className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition ${
+                className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-sm transition ${
                   pathname === "/kanit"
-                    ? "bg-indigo-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-indigo-900"
+                    ? "bg-[#14181F] text-white"
+                    : "text-[#14181F]/60 hover:text-[#14181F]"
                 }`}
               >
                 <FileCheck2 className="h-3.5 w-3.5" />
@@ -90,21 +88,21 @@ export function Navbar() {
         {isLanding ? (
           <Link
             href="/kiralama"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-800"
+            className="inline-flex items-center gap-1.5 rounded bg-[#14181F] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0F5132]"
           >
             <span>Başlayalım</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         ) : (
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
+            <div className="inline-flex rounded border border-[#E4DFD3] p-0.5 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setRole("landlord")}
-                className={`rounded-lg px-3 py-1.5 transition ${
+                className={`rounded px-3 py-1.5 transition ${
                   role === "landlord"
-                    ? "bg-white text-indigo-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
+                    ? "bg-[#14181F] text-white"
+                    : "text-[#14181F]/50 hover:text-[#14181F]"
                 }`}
               >
                 Ev Sahibi
@@ -112,10 +110,10 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => setRole("tenant")}
-                className={`rounded-lg px-3 py-1.5 transition ${
+                className={`rounded px-3 py-1.5 transition ${
                   role === "tenant"
-                    ? "bg-white text-indigo-900 shadow-sm"
-                    : "text-slate-500 hover:text-slate-800"
+                    ? "bg-[#14181F] text-white"
+                    : "text-[#14181F]/50 hover:text-[#14181F]"
                 }`}
               >
                 Kiracı
@@ -123,16 +121,16 @@ export function Navbar() {
             </div>
 
             {mounted ? (
-              <WalletMultiButton className="!h-9 !rounded-xl !bg-indigo-900 !px-3.5 !text-xs !font-semibold hover:!bg-indigo-800" />
+              <WalletMultiButton className="!h-9 !rounded !bg-[#14181F] !px-3.5 !text-xs !font-semibold hover:!bg-[#0F5132]" />
             ) : (
-              <div className="h-9 w-32 animate-pulse rounded-xl bg-slate-200" />
+              <div className="h-9 w-32 animate-pulse rounded border border-[#E4DFD3] bg-[#EFEAE0]" />
             )}
           </div>
         )}
       </div>
 
       {!isLanding && showBanner && (
-        <div className="border-t border-slate-200 bg-slate-50 px-4 py-1 text-[11px] text-slate-500">
+        <div className="border-t border-[#E4DFD3] px-4 py-1 text-[11px] text-[#14181F]/40">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
             <p className="truncate">
               Prototip. Bu uygulama kanıt ve otomasyon katmanıdır, hukuki tavsiye değildir.
@@ -141,7 +139,7 @@ export function Navbar() {
               type="button"
               onClick={() => setShowBanner(false)}
               aria-label="Uyarıyı kapat"
-              className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+              className="shrink-0 rounded p-0.5 hover:text-[#14181F]"
             >
               <X className="h-3 w-3" />
             </button>
