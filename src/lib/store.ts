@@ -34,10 +34,10 @@ export function clearLease(): void {
   }
 }
 
-export function createSeedLease(landlordWallet?: string, tenantWallet?: string): LeaseData {
+export function createSeedLease(landlordWallet: string, tenantWallet: string): LeaseData {
   const now = new Date().toISOString();
-  const landlord = landlordWallet || "DemoLandlord1111111111111111111111111111111";
-  const tenant = tenantWallet || "DemoTenant111111111111111111111111111111111";
+  const landlord = landlordWallet.trim();
+  const tenant = tenantWallet.trim();
 
   const sampleContract = `KONUT KİRA SÖZLEŞMESİ (DEMO)
 

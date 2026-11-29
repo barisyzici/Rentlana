@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { PublicKey } from "@solana/web3.js";
 import { clearLease, readLease, sha256Hex, writeLease } from "@/lib/store";
 import { getEscrowKeypair } from "@/lib/solana";
 import { generateContractDraft } from "@/lib/ai";
@@ -33,6 +34,16 @@ export async function POST(req: NextRequest) {
     if (!address || !landlordWallet || !tenantWallet || !monthlyRent || !deposit || !months) {
       return NextResponse.json(
         { error: "Tüm kira alanları zorunludur." },
+        { status: 400 }
+      );
+    }
+
+    try {
+      new PublicKey(landlordWallet);
+      new PublicKey(tenantWallet);
+    } catch {
+      return NextResponse.json(
+        { error: "Geçerli bir Solana adresi girin" },
         { status: 400 }
       );
     }

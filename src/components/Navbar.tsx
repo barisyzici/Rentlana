@@ -4,13 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
-import { Shield, FileCheck2, Home } from "lucide-react";
+import { FileCheck2, Home, X } from "lucide-react";
 import { useRole } from "./RoleContext";
 
 export function Navbar() {
   const pathname = usePathname();
   const { role, setRole } = useRole();
   const [mounted, setMounted] = useState(false);
+  const [showBanner, setShowBanner] = useState(true);
 
   useEffect(() => {
     setMounted(true);
@@ -18,17 +19,26 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="bg-amber-50 border-b border-amber-200 px-3 py-1.5 text-center text-xs font-medium text-amber-900">
-        Prototip. Gerçek hayatta kira bedeli banka/PTT üzerinden ödenmelidir; bu uygulama kanıt ve otomasyon katmanıdır, hukuki tavsiye değildir.
-      </div>
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="flex items-center gap-2 font-bold text-slate-900">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <Shield className="h-4 w-4" />
+        <div className="flex items-center gap-5">
+          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-indigo-900">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-900 text-white shadow-sm">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-4 w-4 text-teal-400"
+                aria-hidden="true"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
             </span>
-            <span>Kiracı Kalkanı</span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+            <span className="text-lg">Rentlana</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-600">
               Devnet
             </span>
           </Link>
@@ -36,10 +46,10 @@ export function Navbar() {
           <nav className="flex items-center gap-1 text-sm">
             <Link
               href="/"
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition ${
                 pathname === "/"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-indigo-900 text-white"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-indigo-900"
               }`}
             >
               <Home className="h-3.5 w-3.5" />
@@ -47,10 +57,10 @@ export function Navbar() {
             </Link>
             <Link
               href="/kanit"
-              className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
+              className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition ${
                 pathname === "/kanit"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-indigo-900 text-white"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-indigo-900"
               }`}
             >
               <FileCheck2 className="h-3.5 w-3.5" />
@@ -59,14 +69,14 @@ export function Navbar() {
           </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-medium">
             <button
               type="button"
               onClick={() => setRole("landlord")}
-              className={`rounded-md px-2.5 py-1 transition ${
+              className={`rounded-lg px-3 py-1.5 transition ${
                 role === "landlord"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-indigo-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -75,9 +85,9 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setRole("tenant")}
-              className={`rounded-md px-2.5 py-1 transition ${
+              className={`rounded-lg px-3 py-1.5 transition ${
                 role === "tenant"
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-white text-indigo-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
@@ -86,12 +96,30 @@ export function Navbar() {
           </div>
 
           {mounted ? (
-            <WalletMultiButton className="!h-9 !rounded-lg !bg-emerald-600 !px-3 !text-xs !font-semibold hover:!bg-emerald-700" />
+            <WalletMultiButton className="!h-9 !rounded-xl !bg-indigo-900 !px-3.5 !text-xs !font-semibold hover:!bg-indigo-800" />
           ) : (
-            <div className="h-9 w-32 animate-pulse rounded-lg bg-slate-200" />
+            <div className="h-9 w-32 animate-pulse rounded-xl bg-slate-200" />
           )}
         </div>
       </div>
+
+      {showBanner && (
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
+            <p className="truncate">
+              Prototip. Gerçek hayatta kira bedeli banka/PTT üzerinden ödenmelidir; bu uygulama kanıt ve otomasyon katmanıdır, hukuki tavsiye değildir.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowBanner(false)}
+              aria-label="Uyarıyı kapat"
+              className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

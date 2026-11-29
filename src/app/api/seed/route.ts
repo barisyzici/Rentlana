@@ -1,16 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
+import { PublicKey } from "@solana/web3.js";
 import { createSeedLease } from "@/lib/store";
 
 export async function POST(req: NextRequest) {
-  let landlordWallet: string | undefined;
-  let tenantWallet: string | undefined;
   try {
     const body = await req.json();
-    landlordWallet = body?.landlordWallet;
-    tenantWallet = body?.tenantWallet;
+    const landlordWallet = String(body?.landlordWallet || "").trim();
+    const tenantWallet = String(body?.tenantWallet || "").trim();
+
+    if (!landlordWallet || !tenantWallet) {
+      return NextResponse.json(
+        { error: "Ev sahibi ve kiracı Solana adresleri zorunludur." },
+        { status: 400 }
+      );
+    }
+
+    try {
+      new PublicKey(landlordWallet);
+      new PublicKey(tenantWallet);
+    } catch {
+      return NextResponse.json(
+        { error: "Geçerli bir Solana adresi girin" },
+        { status: 400 }
+      );
+    }
+
+    const lease = createSeedLease(landlordWallet, tenantWallet);
+    return NextResponse.json({ lease });
   } catch {
-    // optional body
+    return NextResponse.json(
+      { error: "Geçerli bir Solana adresi girin" },
+      { status: 400 }
+    );
   }
-  const lease = createSeedLease(landlordWallet, tenantWallet);
-  return NextResponse.json({ lease });
 }

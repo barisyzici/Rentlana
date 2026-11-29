@@ -1,62 +1,88 @@
-import "dotenv/config";
+import fs from "fs";
+import path from "path";
+import dotenv from "dotenv";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
 import bs58 from "bs58";
 
+const ENV_PATH = path.resolve(process.cwd(), ".env");
+dotenv.config({ path: ENV_PATH });
+
 const DECIMALS = 6;
+const MIN_SOL = 0.05;
 const RPC_URL = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com";
 
-function loadOrCreateEscrow(): { keypair: Keypair; isNew: boolean } {
-  const raw = process.env.ESCROW_SECRET_KEY?.trim();
-  if (!raw) {
-    return { keypair: Keypair.generate(), isNew: true };
+function upsertEnvVar(key: string, value: string): void {
+  let content = "";
+  if (fs.existsSync(ENV_PATH)) {
+    content = fs.readFileSync(ENV_PATH, "utf8");
+  } else {
+    const examplePath = path.resolve(process.cwd(), ".env.example");
+    if (fs.existsSync(examplePath)) {
+      content = fs.readFileSync(examplePath, "utf8");
+    }
   }
+
+  const regex = new RegExp(`^${key}=.*$`, "m");
+  if (regex.test(content)) {
+    content = content.replace(regex, `${key}=${value}`);
+  } else {
+    const sep = content.length > 0 && !content.endsWith("\n") ? "\n" : "";
+    content += `${sep}${key}=${value}\n`;
+  }
+  fs.writeFileSync(ENV_PATH, content, "utf8");
+  process.env[key] = value;
+}
+
+function parseEscrowKeypair(raw: string): Keypair {
   if (raw.startsWith("[")) {
-    const arr = Uint8Array.from(JSON.parse(raw));
-    return { keypair: Keypair.fromSecretKey(arr), isNew: false };
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw)));
   }
-  return { keypair: Keypair.fromSecretKey(bs58.decode(raw)), isNew: false };
+  return Keypair.fromSecretKey(bs58.decode(raw));
+}
+
+function loadOrCreateEscrow(): Keypair {
+  const raw = process.env.ESCROW_SECRET_KEY?.trim();
+  if (raw) {
+    const keypair = parseEscrowKeypair(raw);
+    console.log(`Mevcut escrow kullanılıyor: ${keypair.publicKey.toBase58()}`);
+    return keypair;
+  }
+
+  const keypair = Keypair.generate();
+  upsertEnvVar("ESCROW_SECRET_KEY", bs58.encode(keypair.secretKey));
+  console.log(`Yeni escrow üretildi ve .env'ye kaydedildi: ${keypair.publicKey.toBase58()}`);
+  return keypair;
 }
 
 async function main() {
   const targetWalletArg = process.argv[2];
   const amountArg = Number(process.argv[3] || "10000");
 
+  const escrow = loadOrCreateEscrow();
   const connection = new Connection(RPC_URL, "confirmed");
-  const { keypair: escrow, isNew } = loadOrCreateEscrow();
-
-  console.log("RPC:", RPC_URL);
-  console.log("Escrow Public Key:", escrow.publicKey.toBase58());
-  if (isNew) {
-    console.log("Yeni escrow keypair üretildi.");
-  }
 
   const balance = await connection.getBalance(escrow.publicKey);
-  console.log("Mevcut Escrow SOL bakiyesi:", balance / LAMPORTS_PER_SOL, "SOL");
+  const solBalance = balance / LAMPORTS_PER_SOL;
+  console.log(`RPC: ${RPC_URL} | Escrow SOL bakiyesi: ${solBalance} SOL`);
 
-  if (balance < 0.5 * LAMPORTS_PER_SOL) {
-    console.log("Devnet SOL airdrop isteniyor (1 SOL)...");
-    try {
-      const sig = await connection.requestAirdrop(escrow.publicKey, 1 * LAMPORTS_PER_SOL);
-      await connection.confirmTransaction(sig, "confirmed");
-      console.log("Airdrop başarılı:", sig);
-    } catch (err) {
-      console.warn(
-        "Airdrop başarısız (Devnet faucet limiti olabilir). Lütfen https://faucet.solana.com üzerinden şu adrese SOL gönderin:",
-        escrow.publicKey.toBase58()
-      );
-      console.warn("Detay:", err instanceof Error ? err.message : err);
-    }
+  if (solBalance < MIN_SOL) {
+    console.log(
+      `Escrow adresine SOL gönderin: ${escrow.publicKey.toBase58()}. Sonra aynı komutu tekrar çalıştırın.`
+    );
+    process.exit(0);
   }
 
   let mintPubkey: PublicKey;
-  if (process.env.NEXT_PUBLIC_TUSDC_MINT?.trim()) {
-    mintPubkey = new PublicKey(process.env.NEXT_PUBLIC_TUSDC_MINT.trim());
-    console.log("Mevcut tUSDC Mint kullanılıyor:", mintPubkey.toBase58());
+  const existingMint = process.env.NEXT_PUBLIC_TUSDC_MINT?.trim();
+  if (existingMint) {
+    mintPubkey = new PublicKey(existingMint);
+    console.log(`Mevcut tUSDC Mint kullanılıyor: ${mintPubkey.toBase58()}`);
   } else {
     console.log("Yeni tUSDC Mint oluşturuluyor (6 decimals)...");
     mintPubkey = await createMint(connection, escrow, escrow.publicKey, null, DECIMALS);
-    console.log("tUSDC Mint oluşturuldu:", mintPubkey.toBase58());
+    upsertEnvVar("NEXT_PUBLIC_TUSDC_MINT", mintPubkey.toBase58());
+    console.log(`tUSDC Mint oluşturuldu ve .env'ye kaydedildi: ${mintPubkey.toBase58()}`);
   }
 
   const recipient = targetWalletArg ? new PublicKey(targetWalletArg) : escrow.publicKey;
@@ -71,11 +97,6 @@ async function main() {
     BigInt(Math.round(amountArg * 10 ** DECIMALS))
   );
   console.log("Mint tx:", mintSig);
-
-  console.log("\n--- .env.local için değerler ---");
-  console.log(`NEXT_PUBLIC_SOLANA_RPC_URL=${RPC_URL}`);
-  console.log(`NEXT_PUBLIC_TUSDC_MINT=${mintPubkey.toBase58()}`);
-  console.log(`ESCROW_SECRET_KEY=${bs58.encode(escrow.secretKey)}`);
 }
 
 main().catch((err) => {

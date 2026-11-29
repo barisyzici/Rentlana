@@ -2,9 +2,8 @@
 
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 import {
-  createAssociatedTokenAccountInstruction,
+  createAssociatedTokenAccountIdempotentInstruction,
   createTransferInstruction,
-  getAccount,
   getAssociatedTokenAddress,
 } from "@solana/spl-token";
 
@@ -17,26 +16,41 @@ export async function buildTusdcTransferTx(params: {
   mintAddress: string;
   amountTusdc: number;
 }): Promise<Transaction> {
-  const mint = new PublicKey(params.mintAddress);
-  const recipient = new PublicKey(params.recipientAddress);
+  let mint: PublicKey;
+  let recipient: PublicKey;
+  try {
+    mint = new PublicKey(params.mintAddress);
+  } catch {
+    throw new Error("Geçersiz tUSDC Mint adresi.");
+  }
+  try {
+    recipient = new PublicKey(params.recipientAddress);
+  } catch {
+    throw new Error("Geçersiz alıcı Solana adresi. Lütfen geçerli bir Solana adresi girin.");
+  }
 
   const sourceAta = await getAssociatedTokenAddress(mint, params.sender);
   const destAta = await getAssociatedTokenAddress(mint, recipient);
 
   const tx = new Transaction();
 
-  try {
-    await getAccount(params.connection, destAta);
-  } catch {
-    tx.add(
-      createAssociatedTokenAccountInstruction(
-        params.sender,
-        destAta,
-        recipient,
-        mint
-      )
-    );
-  }
+  tx.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      params.sender,
+      sourceAta,
+      params.sender,
+      mint
+    )
+  );
+
+  tx.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      params.sender,
+      destAta,
+      recipient,
+      mint
+    )
+  );
 
   const rawAmount = BigInt(Math.round(params.amountTusdc * 10 ** TUSDC_DECIMALS));
   tx.add(

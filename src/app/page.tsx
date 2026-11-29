@@ -1,41 +1,67 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { PublicKey } from "@solana/web3.js";
 import { useWallet } from "@solana/wallet-adapter-react";
 import bs58 from "bs58";
 import {
   AlertTriangle,
+  ArrowRight,
+  Building2,
+  Car,
   CheckCircle2,
-  FileSignature,
+  FileCheck2,
+  Loader2,
   RefreshCw,
+  Shirt,
   Sparkles,
   Trash2,
+  Wrench,
 } from "lucide-react";
 import { useRole } from "@/components/RoleContext";
 import { ExplorerLink } from "@/components/ExplorerLink";
-import { DepositRentSection } from "@/components/DepositRentSection";
-import { PhotosReportSection } from "@/components/PhotosReportSection";
-import { SettlementSection } from "@/components/SettlementSection";
+import { StepCard } from "@/components/StepCard";
+import { Toast } from "@/components/Toast";
+import { DepositStepContent, RentStepContent } from "@/components/DepositRentSection";
+import { MoveInPhotosContent, MoveOutReportContent } from "@/components/PhotosReportSection";
+import { SettlementStepContent } from "@/components/SettlementSection";
 import type { LeaseData } from "@/lib/types";
+
+const CATEGORIES = [
+  { id: "Konut", label: "Konut", desc: "Ev ve daire kiralamaları", icon: Building2, active: true },
+  { id: "Araç", label: "Araç", desc: "Bireysel araç paylaşımı", icon: Car, active: false },
+  { id: "Gelinlik & Kıyafet", label: "Gelinlik & Kıyafet", desc: "Özel gün kiralama", icon: Shirt, active: false },
+  { id: "Ekipman", label: "Ekipman", desc: "Kamera, ses ve aletler", icon: Wrench, active: false },
+] as const;
 
 export default function HomePage() {
   const { role } = useRole();
   const { publicKey, signMessage } = useWallet();
+  const formRef = useRef<HTMLElement | null>(null);
 
   const [lease, setLease] = useState<LeaseData | null>(null);
   const [escrowPublicKey, setEscrowPublicKey] = useState<string | null>(null);
   const [tusdcMint, setTusdcMint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  // Form state
+  const [category, setCategory] = useState<string>("Konut");
   const [address, setAddress] = useState("Caferağa Mah. Moda Cad. No: 42 D: 5, Kadıköy / İstanbul");
   const [landlordWallet, setLandlordWallet] = useState("");
   const [tenantWallet, setTenantWallet] = useState("");
   const [monthlyRent, setMonthlyRent] = useState(1000);
   const [deposit, setDeposit] = useState(2000);
   const [months, setMonths] = useState(12);
+
+  const showError = useCallback((msg: string | null) => {
+    if (msg) setToast({ type: "error", message: msg });
+  }, []);
+
+  const showSuccess = useCallback((msg: string) => {
+    setToast({ type: "success", message: msg });
+  }, []);
 
   const fetchLease = useCallback(async () => {
     try {
@@ -45,11 +71,11 @@ export default function HomePage() {
       setEscrowPublicKey(data.escrowPublicKey || null);
       setTusdcMint(data.tusdcMint || null);
     } catch {
-      setError("Kira verisi alınamadı.");
+      showError("Kira verisi alınamadı.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showError]);
 
   useEffect(() => {
     fetchLease();
@@ -57,7 +83,7 @@ export default function HomePage() {
 
   const fillMyWallet = (target: "landlord" | "tenant") => {
     if (!publicKey) {
-      setError("Önce sağ üstten Phantom cüzdanınızı bağlayın.");
+      showError("Önce sağ üstten Phantom cüzdanınızı bağlayın.");
       return;
     }
     if (target === "landlord") setLandlordWallet(publicKey.toBase58());
@@ -65,21 +91,38 @@ export default function HomePage() {
   };
 
   const handleSeed = async () => {
+    setToast(null);
+    if (!publicKey) {
+      showError("Demo başlatmak için önce Phantom cüzdanınızı bağlayın (kiracı olarak kullanılacak).");
+      return;
+    }
+    const tenantAddr = publicKey.toBase58();
+    const landlordInput =
+      landlordWallet.trim() ||
+      window.prompt("Ev sahibi için geçerli bir Solana cüzdan adresi girin:")?.trim() ||
+      "";
+
+    try {
+      new PublicKey(landlordInput);
+      new PublicKey(tenantAddr);
+    } catch {
+      showError("Geçerli bir Solana adresi girin");
+      return;
+    }
+
     setBusy("seed");
-    setError(null);
     try {
       const res = await fetch("/api/seed", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          landlordWallet: role === "landlord" && publicKey ? publicKey.toBase58() : undefined,
-          tenantWallet: role === "tenant" && publicKey ? publicKey.toBase58() : undefined,
-        }),
+        body: JSON.stringify({ landlordWallet: landlordInput, tenantWallet: tenantAddr }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Demo verisi yüklenemedi.");
       setLease(data.lease);
-    } catch {
-      setError("Demo verisi yüklenemedi.");
+      showSuccess("Demo kira sözleşmesi yüklendi.");
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Demo verisi yüklenemedi.");
     } finally {
       setBusy(null);
     }
@@ -87,34 +130,42 @@ export default function HomePage() {
 
   const handleReset = async () => {
     setBusy("reset");
-    setError(null);
     await fetch("/api/lease", { method: "DELETE" });
     setLease(null);
     setBusy(null);
+    showSuccess("Kira kaydı sıfırlandı.");
   };
 
   const handleCreateLease = async (e: React.FormEvent) => {
     e.preventDefault();
+    setToast(null);
+    try {
+      new PublicKey(landlordWallet.trim());
+      new PublicKey(tenantWallet.trim());
+    } catch {
+      showError("Geçerli bir Solana adresi girin");
+      return;
+    }
     setBusy("create");
-    setError(null);
     try {
       const res = await fetch("/api/lease", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          address,
-          landlordWallet,
-          tenantWallet,
+          address: category === "Konut" ? address : `[${category}] ${address}`,
+          landlordWallet: landlordWallet.trim(),
+          tenantWallet: tenantWallet.trim(),
           monthlyRent: Number(monthlyRent),
           deposit: Number(deposit),
           months: Number(months),
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Hata oluştu");
+      if (!res.ok) throw new Error(data.error || "Kira oluşturulamadı.");
       setLease(data.lease);
+      showSuccess("Sözleşme taslağı oluşturuldu.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Kira oluşturulamadı.");
+      showError(err instanceof Error ? err.message : "Kira oluşturulamadı.");
     } finally {
       setBusy(null);
     }
@@ -122,14 +173,14 @@ export default function HomePage() {
 
   const handleRedraft = async () => {
     setBusy("draft");
-    setError(null);
     try {
       const res = await fetch("/api/contract/draft", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setLease(data.lease);
+      showSuccess("Sözleşme taslağı yenilendi.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Taslak yenilenemedi.");
+      showError(err instanceof Error ? err.message : "Taslak yenilenemedi.");
     } finally {
       setBusy(null);
     }
@@ -138,14 +189,13 @@ export default function HomePage() {
   const handleSignContract = async () => {
     if (!lease?.contractHash) return;
     if (!publicKey || !signMessage) {
-      setError("İmzalamak için Phantom cüzdanınızı bağlayın (signMessage destekli).");
+      showError("İmzalamak için Phantom cüzdanınızı bağlayın (signMessage destekli).");
       return;
     }
     setBusy("sign");
-    setError(null);
     try {
       const msg = new TextEncoder().encode(
-        `Kiraci Kalkani Sozlesme Onayi\nLease: ${lease.id}\nRol: ${role}\nSHA256: ${lease.contractHash}`
+        `Rentlana Sozlesme Onayi\nLease: ${lease.id}\nRol: ${role}\nSHA256: ${lease.contractHash}`
       );
       const sigBytes = await signMessage(msg);
       const signature = bs58.encode(sigBytes);
@@ -159,10 +209,12 @@ export default function HomePage() {
       if (!res.ok) throw new Error(data.error);
       setLease(data.lease);
       if (data.sealError) {
-        setError(`İmza kaydedildi ancak Memo mühürleme başarısız: ${data.sealError}`);
+        showError(`İmza kaydedildi ancak Memo mühürleme başarısız: ${data.sealError}`);
+      } else {
+        showSuccess("İmza kaydedildi.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "İmza işlemi iptal edildi veya başarısız.");
+      showError(err instanceof Error ? err.message : "İmza işlemi iptal edildi.");
     } finally {
       setBusy(null);
     }
@@ -170,96 +222,166 @@ export default function HomePage() {
 
   const tbkExceeded = Number(deposit) > Number(monthlyRent) * 3;
 
-  if (loading) {
-    return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-        Yükleniyor...
-      </div>
-    );
-  }
+  // Determine active step for stepper highlight
+  const activeStep: number = !lease
+    ? 1
+    : !lease.contractSealTx
+    ? 2
+    : !lease.depositPaid
+    ? 3
+    : lease.rentPayments.length === 0
+    ? 4
+    : lease.moveInPhotos.length < 2
+    ? 5
+    : !lease.damageReport
+    ? 6
+    : !lease.settlement.settled
+    ? 7
+    : 8;
 
   return (
-    <div className="space-y-6">
-      {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">
-            Kira & Depozito Akışı
-          </h1>
-          <p className="text-xs text-slate-500">
-            Aktif Rol:{" "}
-            <span className="font-semibold text-emerald-700">
-              {role === "landlord" ? "Ev Sahibi" : "Kiracı"}
-            </span>
-            {lease ? ` · ${lease.address}` : " · Henüz aktif kira yok"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleSeed}
-            disabled={busy !== null}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {busy === "seed" ? "Yükleniyor..." : "Demo Verisi Yükle"}
-          </button>
-          {lease && (
-            <button
-              type="button"
-              onClick={handleReset}
-              disabled={busy !== null}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Sıfırla
-            </button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
+    <div className="space-y-8 animate-in fade-in duration-300">
+      {toast && (
+        <Toast
+          type={toast.type}
+          message={toast.message}
+          onClose={() => setToast(null)}
+        />
       )}
 
-      {/* STEP 1: Create Lease */}
-      {!lease ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-base font-bold text-slate-900">
-            1. Yeni Kira Sözleşmesi Oluştur
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Bilgileri girin; AI Türkçe sözleşme taslağı oluştursun.
+      {/* Landing Hero */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-700 ring-1 ring-inset ring-teal-200">
+            Solana Devnet · Demo Escrow
+          </span>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-indigo-900 sm:text-4xl">
+            Her kiralamada güven.
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            Solana üzerinde mühürlenen sözleşmeler, demo escrow depozito koruması, giriş/çıkış fotoğraf kanıtı ve AI destekli hasar tahkimi.
           </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            {!lease ? (
+              <button
+                type="button"
+                onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth" })}
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-800"
+              >
+                <span>Kiralama başlat</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={busy !== null}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-900 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                {busy === "reset" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                <span>Yeni Kiralama Başlat (Sıfırla)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSeed}
+              disabled={busy !== null}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-indigo-900 transition hover:bg-slate-50 disabled:opacity-50"
+            >
+              {busy === "seed" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Sparkles className="h-4 w-4 text-teal-500" />
+              )}
+              <span>Demo&apos;yu dene</span>
+            </button>
+          </div>
+        </div>
 
-          <form onSubmit={handleCreateLease} className="mt-4 grid gap-4 sm:grid-cols-2">
+        {/* Category Cards */}
+        <div className="mt-6 grid gap-3 sm:grid-cols-4">
+          {CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            const selected = category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCategory(cat.id)}
+                className={`flex flex-col items-start rounded-2xl border p-3.5 text-left transition ${
+                  selected
+                    ? "border-teal-500 bg-teal-50/40 ring-1 ring-teal-500/20"
+                    : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <Icon className={`h-4 w-4 ${selected ? "text-teal-600" : "text-indigo-900"}`} />
+                  {!cat.active && (
+                    <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                      Yakında
+                    </span>
+                  )}
+                </div>
+                <span className="mt-2 text-xs font-semibold text-indigo-900">{cat.label}</span>
+                <span className="mt-0.5 text-[11px] text-slate-500">{cat.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Skeleton Loader */}
+      {loading ? (
+        <div className="space-y-4">
+          <div className="h-28 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        </div>
+      ) : !lease ? (
+        /* Create Lease Form */
+        <section
+          ref={formRef}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-indigo-900">
+                Kira Sözleşmesi Oluştur ({category})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                Bilgileri doldurun; AI sizin için Türkçe sözleşme taslağı hazırlasın.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleCreateLease} className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700">
-                Taşınmaz Adresi
+              <label className="block text-xs font-semibold text-indigo-900">
+                Taşınmaz / Ürün Bilgisi & Adresi
               </label>
               <input
                 type="text"
                 required
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
+                <label className="text-xs font-semibold text-indigo-900">
                   Ev Sahibi Cüzdanı (Devnet)
                 </label>
                 <button
                   type="button"
                   onClick={() => fillMyWallet("landlord")}
-                  className="text-[11px] font-medium text-emerald-700 hover:underline"
+                  className="text-[11px] font-medium text-teal-600 hover:underline"
                 >
-                  Cüzdanımı Doldur
+                  Cüzdanımı doldur
                 </button>
               </div>
               <input
@@ -268,21 +390,21 @@ export default function HomePage() {
                 placeholder="Solana public key..."
                 value={landlordWallet}
                 onChange={(e) => setLandlordWallet(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-emerald-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-xs text-slate-800 focus:border-teal-500 focus:outline-none"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-700">
+                <label className="text-xs font-semibold text-indigo-900">
                   Kiracı Cüzdanı (Devnet)
                 </label>
                 <button
                   type="button"
                   onClick={() => fillMyWallet("tenant")}
-                  className="text-[11px] font-medium text-emerald-700 hover:underline"
+                  className="text-[11px] font-medium text-teal-600 hover:underline"
                 >
-                  Cüzdanımı Doldur
+                  Cüzdanımı doldur
                 </button>
               </div>
               <input
@@ -291,12 +413,12 @@ export default function HomePage() {
                 placeholder="Solana public key..."
                 value={tenantWallet}
                 onChange={(e) => setTenantWallet(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-emerald-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-xs text-slate-800 focus:border-teal-500 focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700">
+              <label className="block text-xs font-semibold text-indigo-900">
                 Aylık Kira (tUSDC)
               </label>
               <input
@@ -305,13 +427,13 @@ export default function HomePage() {
                 required
                 value={monthlyRent}
                 onChange={(e) => setMonthlyRent(Number(e.target.value))}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-indigo-900">
                   Depozito (tUSDC)
                 </label>
                 <input
@@ -320,11 +442,11 @@ export default function HomePage() {
                   required
                   value={deposit}
                   onChange={(e) => setDeposit(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-indigo-900">
                   Süre (Ay)
                 </label>
                 <input
@@ -334,16 +456,16 @@ export default function HomePage() {
                   required
                   value={months}
                   onChange={(e) => setMonths(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none"
                 />
               </div>
             </div>
 
             {tbkExceeded && (
-              <div className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="sm:col-span-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <div>
-                  <strong>TBK Madde 342 Uyarısı:</strong> Konut ve çatılı işyeri kiralarında güvence bedeli (depozito) <strong>3 aylık kira bedelini ({monthlyRent * 3} tUSDC)</strong> aşamaz.
+                  <strong>TBK Madde 342 Uyarısı:</strong> Güvence bedeli 3 aylık kira bedelini ({monthlyRent * 3} tUSDC) aşamaz.
                 </div>
               </div>
             )}
@@ -352,125 +474,96 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={busy !== null}
-                className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 sm:w-auto"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-800 disabled:opacity-50"
               >
-                {busy === "create" ? "Sözleşme Hazırlanıyor..." : "Kira Oluştur & AI Sözleşme Taslağı Üret"}
+                {busy === "create" && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{busy === "create" ? "Hazırlanıyor..." : "Kira Oluştur & Taslak Üret"}</span>
               </button>
             </div>
           </form>
         </section>
       ) : (
-        <>
-          {/* Lease Summary */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="grid gap-3 text-xs sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-slate-500">Aylık Kira</span>
-                <p className="mt-1 text-base font-bold text-slate-900">
-                  {lease.monthlyRent} tUSDC
+        /* Vertical Stepper */
+        <div className="pt-2">
+          {/* 1. Sözleşme */}
+          <StepCard
+            stepNumber={1}
+            title="Sözleşme"
+            description={`${lease.address} · ${lease.months} ay · ${lease.monthlyRent} tUSDC/ay`}
+            status={lease.contractText ? "completed" : "pending"}
+            isActive={activeStep === 1}
+          >
+            <div className="space-y-3 text-xs">
+              <div className="flex justify-end">
+                {!lease.contractSealTx && (
+                  <button
+                    type="button"
+                    onClick={handleRedraft}
+                    disabled={busy !== null}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 font-medium text-indigo-900 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {busy === "draft" ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
+                    <span>Taslağı Yenile</span>
+                  </button>
+                )}
+              </div>
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 font-sans leading-relaxed text-slate-700">
+                {lease.contractText}
+              </pre>
+              {lease.contractHash && (
+                <p className="font-mono text-[11px] text-slate-400">
+                  SHA-256: {lease.contractHash}
                 </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-slate-500">Depozito (Demo Escrow)</span>
-                <p className="mt-1 text-base font-bold text-slate-900">
-                  {lease.deposit} tUSDC
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-slate-500">Dönem</span>
-                <p className="mt-1 text-base font-bold text-slate-900">
-                  {lease.currentMonth} / {lease.months}. Ay
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <span className="text-slate-500">Sözleşme Mührü</span>
-                <p className="mt-1 text-sm font-semibold">
-                  {lease.contractSealTx ? (
-                    <span className="text-emerald-700">Mühürlendi</span>
-                  ) : (
-                    <span className="text-amber-700">İmza Bekliyor</span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            {lease.deposit > lease.monthlyRent * 3 && (
-              <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>
-                  TBK m. 342 Uyarısı: Depozito tutarı 3 aylık kira sınırını ({lease.monthlyRent * 3} tUSDC) aşıyor.
-                </span>
-              </div>
-            )}
-          </section>
-
-          {/* STEP 2: Contract Draft + Sign + Memo Seal */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileSignature className="h-5 w-5 text-emerald-600" />
-                <h2 className="text-base font-bold text-slate-900">
-                  2. AI Sözleşme Taslağı, İmza ve Mühür
-                </h2>
-              </div>
-              {!lease.contractSealTx && (
-                <button
-                  type="button"
-                  onClick={handleRedraft}
-                  disabled={busy !== null}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Taslağı Yenile
-                </button>
               )}
             </div>
+          </StepCard>
 
-            <pre className="mt-4 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-slate-200 bg-slate-50 p-4 font-sans text-xs leading-relaxed text-slate-800">
-              {lease.contractText}
-            </pre>
-
-            {lease.contractHash && (
-              <p className="mt-2 font-mono text-[11px] text-slate-500">
-                SHA-256: {lease.contractHash}
-              </p>
-            )}
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs">
-                <div>
-                  <span className="font-semibold text-slate-800">Ev Sahibi İmzası</span>
-                  <p className="font-mono text-[11px] text-slate-500">
-                    {lease.landlordWallet.slice(0, 8)}...
-                  </p>
+          {/* 2. İmza */}
+          <StepCard
+            stepNumber={2}
+            title="İmza & Mühür"
+            description="İki tarafın cüzdan imzası sonrası sözleşme Solana'ya mühürlenir."
+            status={lease.contractSealTx ? "sealed" : "pending"}
+            isActive={activeStep === 2}
+          >
+            <div className="space-y-3 text-xs">
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
+                  <div>
+                    <span className="font-semibold text-indigo-900">Ev Sahibi</span>
+                    <p className="font-mono text-[11px] text-slate-400">
+                      {lease.landlordWallet.slice(0, 8)}...
+                    </p>
+                  </div>
+                  {lease.landlordSignature ? (
+                    <span className="inline-flex items-center gap-1 font-medium text-teal-700">
+                      <CheckCircle2 className="h-4 w-4" /> İmzalandı
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">Bekliyor</span>
+                  )}
                 </div>
-                {lease.landlordSignature ? (
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-4 w-4" /> İmzalandı
-                  </span>
-                ) : (
-                  <span className="text-amber-700">Bekliyor</span>
-                )}
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3">
+                  <div>
+                    <span className="font-semibold text-indigo-900">Kiracı</span>
+                    <p className="font-mono text-[11px] text-slate-400">
+                      {lease.tenantWallet.slice(0, 8)}...
+                    </p>
+                  </div>
+                  {lease.tenantSignature ? (
+                    <span className="inline-flex items-center gap-1 font-medium text-teal-700">
+                      <CheckCircle2 className="h-4 w-4" /> İmzalandı
+                    </span>
+                  ) : (
+                    <span className="text-slate-500">Bekliyor</span>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs">
-                <div>
-                  <span className="font-semibold text-slate-800">Kiracı İmzası</span>
-                  <p className="font-mono text-[11px] text-slate-500">
-                    {lease.tenantWallet.slice(0, 8)}...
-                  </p>
-                </div>
-                {lease.tenantSignature ? (
-                  <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-4 w-4" /> İmzalandı
-                  </span>
-                ) : (
-                  <span className="text-amber-700">Bekliyor</span>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               {!lease.contractSealTx ? (
                 <button
                   type="button"
@@ -480,50 +573,142 @@ export default function HomePage() {
                     (role === "landlord" && Boolean(lease.landlordSignature)) ||
                     (role === "tenant" && Boolean(lease.tenantSignature))
                   }
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2.5 font-semibold text-white transition hover:bg-indigo-800 disabled:opacity-50"
                 >
-                  {busy === "sign"
-                    ? "İmzalanıyor..."
-                    : role === "landlord"
-                    ? lease.landlordSignature
-                      ? "Ev Sahibi İmzaladı"
-                      : "Ev Sahibi Olarak İmzala (signMessage)"
-                    : lease.tenantSignature
-                    ? "Kiracı İmzaladı"
-                    : "Kiracı Olarak İmzala (signMessage)"}
+                  {busy === "sign" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  <span>
+                    {busy === "sign"
+                      ? "İmzalanıyor..."
+                      : role === "landlord"
+                      ? lease.landlordSignature
+                        ? "Ev Sahibi İmzaladı"
+                        : "Ev Sahibi Olarak İmzala"
+                      : lease.tenantSignature
+                      ? "Kiracı İmzaladı"
+                      : "Kiracı Olarak İmzala"}
+                  </span>
                 </button>
               ) : (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  <span className="font-semibold">Sözleşme Solana Devnet&apos;e mühürlendi:</span>
+                <div className="flex flex-wrap items-center gap-2 text-indigo-900">
+                  <CheckCircle2 className="h-4 w-4 text-teal-500" />
+                  <span className="font-medium">Sözleşme zincire mühürlendi:</span>
                   <ExplorerLink signature={lease.contractSealTx} />
                 </div>
               )}
             </div>
-          </section>
+          </StepCard>
 
-          <DepositRentSection
-            lease={lease}
-            role={role}
-            escrowPublicKey={escrowPublicKey}
-            tusdcMint={tusdcMint}
-            onUpdated={setLease}
-            onError={setError}
-          />
+          {/* 3. Depozito */}
+          <StepCard
+            stepNumber={3}
+            title="Depozito"
+            description={`${lease.deposit} tUSDC güvence bedeli (Demo escrow)`}
+            status={lease.depositPaid ? "completed" : "pending"}
+            isActive={activeStep === 3}
+          >
+            <DepositStepContent
+              lease={lease}
+              role={role}
+              escrowPublicKey={escrowPublicKey}
+              tusdcMint={tusdcMint}
+              onUpdated={setLease}
+              onError={showError}
+              onSuccess={showSuccess}
+            />
+          </StepCard>
 
-          <PhotosReportSection
-            lease={lease}
-            onUpdated={setLease}
-            onError={setError}
-          />
+          {/* 4. Kira */}
+          <StepCard
+            stepNumber={4}
+            title="Kira"
+            description={`${lease.currentMonth} / ${lease.months}. Ay · ${lease.rentPayments.length} ödeme kaydedildi`}
+            status={lease.rentPayments.length > 0 ? "completed" : "pending"}
+            badgeLabel={lease.rentPayments.length > 0 ? `${lease.rentPayments.length} Ödeme` : "Bekliyor"}
+            isActive={activeStep === 4}
+          >
+            <RentStepContent
+              lease={lease}
+              role={role}
+              tusdcMint={tusdcMint}
+              onUpdated={setLease}
+              onError={showError}
+              onSuccess={showSuccess}
+            />
+          </StepCard>
 
-          <SettlementSection
-            lease={lease}
-            role={role}
-            onUpdated={setLease}
-            onError={setError}
-          />
-        </>
+          {/* 5. Giriş Fotoğrafları */}
+          <StepCard
+            stepNumber={5}
+            title="Giriş Fotoğrafları"
+            description="Teslim anı 2–5 fotoğrafın SHA-256 özeti zincire mühürlenir."
+            status={lease.moveInSealTx ? "sealed" : lease.moveInPhotos.length >= 2 ? "completed" : "pending"}
+            isActive={activeStep === 5}
+          >
+            <MoveInPhotosContent
+              lease={lease}
+              onUpdated={setLease}
+              onError={showError}
+              onSuccess={showSuccess}
+            />
+          </StepCard>
+
+          {/* 6. Çıkış & AI Rapor */}
+          <StepCard
+            stepNumber={6}
+            title="Çıkış & AI Rapor"
+            description="Giriş ve çıkış fotoğrafları yan yana karşılaştırılır."
+            status={lease.damageReport ? "completed" : "pending"}
+            isActive={activeStep === 6}
+          >
+            <MoveOutReportContent
+              lease={lease}
+              onUpdated={setLease}
+              onError={showError}
+              onSuccess={showSuccess}
+            />
+          </StepCard>
+
+          {/* 7. Uzlaşma */}
+          <StepCard
+            stepNumber={7}
+            title="Uzlaşma"
+            description="Tarafların onayı veya 3 hakemli oylama ile depozito dağıtımı."
+            status={lease.settlement.settlementTx ? "sealed" : lease.settlement.settled ? "completed" : "pending"}
+            isActive={activeStep === 7}
+          >
+            <SettlementStepContent
+              lease={lease}
+              role={role}
+              onUpdated={setLease}
+              onError={showError}
+              onSuccess={showSuccess}
+            />
+          </StepCard>
+
+          {/* 8. Kanıt Dosyası */}
+          <StepCard
+            stepNumber={8}
+            title="Kanıt Dosyası"
+            description="Tüm olayların zaman çizelgesi ve Solana Explorer doğrulama linkleri."
+            status={lease.events.length > 0 ? "completed" : "pending"}
+            badgeLabel={`${lease.events.length} Kayıt`}
+            isActive={activeStep === 8}
+            isLast
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <p className="text-slate-600">
+                Sözleşme mühürleri, ödemeler, fotoğraf özetleri ve uzlaşma kayıtlarını tek ekranda inceleyin.
+              </p>
+              <Link
+                href="/kanit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-4 py-2.5 font-semibold text-white transition hover:bg-indigo-800"
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+                <span>Kanıt Dosyasını Aç</span>
+              </Link>
+            </div>
+          </StepCard>
+        </div>
       )}
     </div>
   );

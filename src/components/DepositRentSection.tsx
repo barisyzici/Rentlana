@@ -1,19 +1,21 @@
 "use client";
 
 import React, { useState } from "react";
+import { PublicKey } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { Banknote, CheckCircle2, FastForward, Lock } from "lucide-react";
+import { CheckCircle2, FastForward, Loader2 } from "lucide-react";
 import { buildTusdcTransferTx } from "@/lib/client-spl";
 import { ExplorerLink } from "./ExplorerLink";
 import type { LeaseData, Role } from "@/lib/types";
 
-export function DepositRentSection({
+export function DepositStepContent({
   lease,
   role,
   escrowPublicKey,
   tusdcMint,
   onUpdated,
   onError,
+  onSuccess,
 }: {
   lease: LeaseData;
   role: Role;
@@ -21,27 +23,30 @@ export function DepositRentSection({
   tusdcMint: string | null;
   onUpdated: (lease: LeaseData) => void;
   onError: (msg: string | null) => void;
+  onSuccess?: (msg: string) => void;
 }) {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [bankReceiptNo, setBankReceiptNo] = useState("");
-
-  const currentMonthPaid = lease.rentPayments.some(
-    (p) => p.month === lease.currentMonth
-  );
+  const [busy, setBusy] = useState(false);
 
   const handlePayDeposit = async () => {
+    if (busy) return;
     onError(null);
     if (!publicKey) {
-      onError("Depozito ödemek için Phantom cüzdanınızı bağlayın.");
+      onError("Depozito ödemek için önce Phantom cüzdanınızı bağlayın.");
       return;
     }
     if (!escrowPublicKey || !tusdcMint) {
       onError("Escrow veya tUSDC Mint tanımlı değil. Lütfen `npm run setup` çalıştırın.");
       return;
     }
-    setBusy("deposit");
+    try {
+      new PublicKey(escrowPublicKey);
+    } catch {
+      onError("Geçersiz escrow Solana adresi. Lütfen geçerli bir Solana adresi girin.");
+      return;
+    }
+    setBusy(true);
     try {
       const tx = await buildTusdcTransferTx({
         connection,
@@ -61,21 +66,108 @@ export function DepositRentSection({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       onUpdated(data.lease);
+      onSuccess?.("Depozito Demo Escrow cüzdanına yatırıldı.");
     } catch (err) {
+      console.error("Depozito ödeme hatası:", err);
       onError(err instanceof Error ? err.message : "Depozito transferi başarısız.");
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
+  return (
+    <div className="space-y-3 text-xs text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+        <span>
+          Güvence Bedeli: <strong className="text-indigo-900">{lease.deposit} tUSDC</strong>
+        </span>
+        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+          Demo escrow
+        </span>
+      </div>
+
+      {escrowPublicKey && (
+        <p className="truncate font-mono text-[11px] text-slate-400">
+          Escrow adresi: {escrowPublicKey}
+        </p>
+      )}
+
+      {lease.depositPaid && lease.depositTx ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-teal-900">
+          <CheckCircle2 className="h-4 w-4 text-teal-600" />
+          <span className="font-medium">Depozito yatırıldı</span>
+          <ExplorerLink signature={lease.depositTx} />
+        </div>
+      ) : role === "tenant" ? (
+        <button
+          type="button"
+          onClick={handlePayDeposit}
+          disabled={busy}
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-800 disabled:opacity-50"
+        >
+          {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <span>{busy ? "İşleniyor..." : `Depozitoyu Yatır (${lease.deposit} tUSDC)`}</span>
+        </button>
+      ) : (
+        <p className="text-amber-700">
+          Depozitoyu yatırmak için üst menüden rolü &quot;Kiracı&quot; olarak değiştirin.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function RentStepContent({
+  lease,
+  role,
+  tusdcMint,
+  onUpdated,
+  onError,
+  onSuccess,
+}: {
+  lease: LeaseData;
+  role: Role;
+  tusdcMint: string | null;
+  onUpdated: (lease: LeaseData) => void;
+  onError: (msg: string | null) => void;
+  onSuccess?: (msg: string) => void;
+}) {
+  const { connection } = useConnection();
+  const { publicKey, sendTransaction } = useWallet();
+  const [busy, setBusy] = useState<"rent" | "advance" | null>(null);
+  const [bankReceiptNo, setBankReceiptNo] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const currentMonthPaid = lease.rentPayments.some(
+    (p) => p.month === lease.currentMonth
+  );
+
+  const reportError = (msg: string | null) => {
+    setLocalError(msg);
+    onError(msg);
+  };
+
   const handlePayRent = async () => {
-    onError(null);
+    if (busy !== null) return;
+    reportError(null);
     if (!publicKey) {
-      onError("Kira ödemek için Phantom cüzdanınızı bağlayın.");
+      reportError("Kira ödemek için önce Phantom cüzdanınızı bağlayın.");
+      return;
+    }
+    if (publicKey.toBase58() !== lease.tenantWallet) {
+      reportError(
+        `Bağlı cüzdan (${publicKey.toBase58().slice(0, 6)}...) sözleşmedeki kiracı adresi (${lease.tenantWallet.slice(0, 6)}...) ile eşleşmiyor.`
+      );
       return;
     }
     if (!tusdcMint) {
-      onError("tUSDC Mint tanımlı değil. Lütfen `npm run setup` çalıştırın.");
+      reportError("tUSDC Mint tanımlı değil. Lütfen `npm run setup` çalıştırın.");
+      return;
+    }
+    try {
+      new PublicKey(lease.landlordWallet);
+    } catch {
+      reportError("Geçersiz ev sahibi Solana adresi. Lütfen geçerli bir Solana adresi girin.");
       return;
     }
     setBusy("rent");
@@ -100,18 +192,23 @@ export function DepositRentSection({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
+      if (!res.ok) throw new Error(data.error || "Kira kaydı sunucuya yazılamadı.");
       setBankReceiptNo("");
       onUpdated(data.lease);
+      onSuccess?.(`${lease.currentMonth}. ay kirası ödendi.`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Kira transferi başarısız.");
+      console.error("Kira ödeme hatası:", err);
+      reportError(
+        err instanceof Error ? `Kira ödemesi başarısız: ${err.message}` : "Kira transferi başarısız."
+      );
     } finally {
       setBusy(null);
     }
   };
 
   const handleAdvanceMonth = async () => {
-    onError(null);
+    if (busy !== null) return;
+    reportError(null);
     setBusy("advance");
     try {
       const res = await fetch("/api/rent/advance", { method: "POST" });
@@ -119,148 +216,97 @@ export function DepositRentSection({
       if (!res.ok) throw new Error(data.error);
       onUpdated(data.lease);
     } catch {
-      onError("Ay ilerletilemedi.");
+      reportError("Ay ilerletilemedi.");
     } finally {
       setBusy(null);
     }
   };
 
   return (
-    <div className="grid gap-6 md:grid-cols-2">
-      {/* 3. Depozito */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Lock className="h-5 w-5 text-emerald-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              3. Depozito (tUSDC)
-            </h2>
-          </div>
-          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-            Demo escrow
-          </span>
-        </div>
+    <div className="space-y-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5">
+        <span className="text-slate-600">
+          Aktif Dönem: <strong className="text-indigo-900">{lease.currentMonth} / {lease.months}. Ay</strong>
+        </span>
+        <span className="font-semibold text-indigo-900">{lease.monthlyRent} tUSDC / ay</span>
+      </div>
 
-        <p className="mt-2 text-xs text-slate-600">
-          Güvence bedeli ({lease.deposit} tUSDC) tahliye sonuna kadar sunucu kontrollü demo escrow cüzdanında tutulur.
-        </p>
+      <div>
+        <label className="block font-medium text-slate-600">
+          Banka Dekont No (opsiyonel)
+        </label>
+        <input
+          type="text"
+          placeholder="Örn: TR-2026-000145"
+          value={bankReceiptNo}
+          onChange={(e) => setBankReceiptNo(e.target.value)}
+          disabled={currentMonthPaid || role !== "tenant"}
+          className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-teal-500 focus:outline-none disabled:bg-slate-50"
+        />
+      </div>
 
-        {escrowPublicKey && (
-          <p className="mt-2 truncate font-mono text-[11px] text-slate-400">
-            Escrow: {escrowPublicKey}
-          </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {role === "tenant" ? (
+          <button
+            type="button"
+            onClick={handlePayRent}
+            disabled={busy !== null || currentMonthPaid}
+            className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-800 disabled:opacity-50"
+          >
+            {busy === "rent" && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>
+              {busy === "rent"
+                ? "İşleniyor..."
+                : currentMonthPaid
+                ? `${lease.currentMonth}. Ay Ödendi`
+                : `Kirayı öde (${lease.monthlyRent} tUSDC)`}
+            </span>
+          </button>
+        ) : (
+          <span className="text-amber-700">Kira ödemesi Kiracı rolünden yapılır.</span>
         )}
 
-        <div className="mt-4">
-          {lease.depositPaid && lease.depositTx ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              <span className="font-semibold">Depozito yatırıldı:</span>
-              <ExplorerLink signature={lease.depositTx} />
-            </div>
-          ) : role === "tenant" ? (
-            <button
-              type="button"
-              onClick={handlePayDeposit}
-              disabled={busy !== null}
-              className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-            >
-              {busy === "deposit"
-                ? "Transfer Onaylanıyor..."
-                : `Depozitoyu Yatır (${lease.deposit} tUSDC)`}
-            </button>
+        <button
+          type="button"
+          onClick={handleAdvanceMonth}
+          disabled={busy !== null || lease.currentMonth >= lease.months}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+        >
+          {busy === "advance" ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <p className="text-xs text-amber-700">
-              Depozitoyu yatırmak için rolü &quot;Kiracı&quot; olarak değiştirin.
-            </p>
+            <FastForward className="h-3.5 w-3.5" />
           )}
+          <span>Sonraki aya geç (demo)</span>
+        </button>
+      </div>
+
+      {localError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+          {localError}
         </div>
-      </section>
+      )}
 
-      {/* 4. Aylık Kira */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Banknote className="h-5 w-5 text-emerald-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              4. Aylık Kira Ödemesi
-            </h2>
-          </div>
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-            {lease.currentMonth} / {lease.months}. Ay
-          </span>
-        </div>
-
-        <div className="mt-3 space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600">
-              Banka Dekont No (opsiyonel)
-            </label>
-            <input
-              type="text"
-              placeholder="Örn: TR-2026-000145"
-              value={bankReceiptNo}
-              onChange={(e) => setBankReceiptNo(e.target.value)}
-              disabled={currentMonthPaid || role !== "tenant"}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-emerald-500 focus:outline-none disabled:bg-slate-50"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {role === "tenant" ? (
-              <button
-                type="button"
-                onClick={handlePayRent}
-                disabled={busy !== null || currentMonthPaid}
-                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-              >
-                {busy === "rent"
-                  ? "Gönderiliyor..."
-                  : currentMonthPaid
-                  ? `${lease.currentMonth}. Ay Ödendi`
-                  : `Kirayı öde (${lease.monthlyRent} tUSDC)`}
-              </button>
-            ) : (
-              <span className="text-xs text-slate-500">
-                Kira ödemesi Kiracı rolünden yapılır.
-              </span>
-            )}
-
-            <button
-              type="button"
-              onClick={handleAdvanceMonth}
-              disabled={busy !== null || lease.currentMonth >= lease.months}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+      {lease.rentPayments.length > 0 && (
+        <div className="max-h-40 space-y-1.5 overflow-y-auto border-t border-slate-100 pt-3">
+          {lease.rentPayments.map((p) => (
+            <div
+              key={`${p.month}-${p.txSignature}`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2"
             >
-              <FastForward className="h-3.5 w-3.5" />
-              Sonraki aya geç (demo)
-            </button>
-          </div>
-
-          {lease.rentPayments.length > 0 && (
-            <div className="mt-3 max-h-36 space-y-1.5 overflow-y-auto border-t border-slate-100 pt-2">
-              {lease.rentPayments.map((p) => (
-                <div
-                  key={`${p.month}-${p.txSignature}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs"
-                >
-                  <div>
-                    <span className="font-semibold text-slate-800">
-                      {p.month}. Ay ({p.amount} tUSDC)
-                    </span>
-                    {p.bankReceiptNo && (
-                      <span className="ml-2 text-slate-500">
-                        Dekont: {p.bankReceiptNo}
-                      </span>
-                    )}
-                  </div>
-                  <ExplorerLink signature={p.txSignature} />
-                </div>
-              ))}
+              <div>
+                <span className="font-semibold text-indigo-900">
+                  {p.month}. Ay ({p.amount} tUSDC)
+                </span>
+                {p.bankReceiptNo && (
+                  <span className="ml-2 text-slate-500">Dekont: {p.bankReceiptNo}</span>
+                )}
+              </div>
+              <ExplorerLink signature={p.txSignature} />
             </div>
-          )}
+          ))}
         </div>
-      </section>
+      )}
     </div>
   );
 }

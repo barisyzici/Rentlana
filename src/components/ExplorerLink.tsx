@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 
 export function ExplorerLink({
   signature,
-  label,
+  label = "Explorer'da gör",
 }: {
   signature: string;
   label?: string;
@@ -15,9 +15,9 @@ export function ExplorerLink({
       href={url}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 font-mono text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+      className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-900 transition hover:bg-indigo-100"
     >
-      <span>{label || `${signature.slice(0, 8)}...${signature.slice(-6)}`}</span>
+      <span>{label}</span>
       <ExternalLink className="h-3 w-3" />
     </a>
   );

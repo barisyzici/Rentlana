@@ -1,4 +1,4 @@
-# Kiracı Kalkanı (Solana Devnet MVP)
+# Rentlana — Her kiralamada güven. (Solana Devnet MVP)
 
 1. `npm install`
 2. `cp .env.example .env.local`
