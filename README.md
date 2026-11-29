@@ -4,6 +4,8 @@
 
 > Prototype on Solana **devnet**. Escrow is a **custodial demo** (see "What is real vs. mocked").
 
+- Link: [[VIDEO_URL](https://rentlana.vercel.app/)] 
+
 ## Problem
 
 In Türkiye, deposit refunds are a common source of disputes between tenants and landlords: the landlord says "there is damage", the tenant says "there wasn't", and neither side has evidence from move-in. Our first user is a young tenant renting a flat, and the landlord on the other side of that contract.
